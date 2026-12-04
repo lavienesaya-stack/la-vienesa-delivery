@@ -1,0 +1,587 @@
+import csv
+import io
+from datetime import datetime
+from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.schemas.pedido import (
+    AjusteItemStockInput,
+    AjusteStockRequest,
+    PedidoCreateRequest,
+    PedidoItemCreate,
+)
+from app.services import operations_service, order_service
+from app.services.catalog_service import PANADERIA_ID, RESTOBAR_ID, SHOP_SHELL_ID
+
+client = TestClient(app)
+ARG_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
+
+
+def _reset_memory_state() -> None:
+    order_service._MEMORY_ORDERS.clear()
+    order_service._ORDER_COUNTER = 1000
+    operations_service._MEMORY_ROUTES.clear()
+    operations_service._ROUTE_SEQ = 0
+
+
+def _make_fixed_dt_cls(fixed_dt: datetime):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_dt.astimezone(tz) if tz else fixed_dt
+
+    return FixedDateTime
+
+
+def test_patch_estado_demora_y_mensaje_whatsapp():
+    _reset_memory_state()
+    fixed_now = datetime(2026, 12, 3, 20, 0, tzinfo=ARG_TZ)
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=None),
+        patch("app.services.schedule_service.datetime", _make_fixed_dt_cls(fixed_now)),
+    ):
+        resp_create = client.post(
+            "/api/v1/pedidos",
+            json={
+                "cliente_nombre": "Valeria Ruiz",
+                "cliente_whatsapp": "5492344100200",
+                "direccion_entrega": "San Martín 2400, Saladillo",
+                "metodo_pago": "transferencia",
+                "items": [
+                    {
+                        "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                        "nombre_snapshot": "Hamburguesa La Vienesa Completa",
+                        "cantidad_pedida": 1,
+                        "precio_unitario": 9500.0,
+                        "requiere_cocina": True,
+                        "local_id": RESTOBAR_ID,
+                        "unidad_negocio_codigo": "RESTOBAR",
+                    }
+                ],
+            },
+        )
+        assert resp_create.status_code == 201
+        pedido = resp_create.json()
+        assert pedido["demora_estimada_min"] == 35
+        assert pedido["comprobante_verificado"] is False
+        assert pedido["items"][0]["unidad_negocio_codigo"] == "RESTOBAR"
+
+        # Actualizar estado y demora sin solicitar mensaje
+        resp_estado = client.patch(
+            f"/api/v1/pedidos/{pedido['id']}/estado",
+            json={
+                "estado": "en_preparacion",
+                "operador": "op_centro",
+                "demora_estimada_min": 50,
+                "generar_mensaje_demora": False,
+            },
+        )
+        assert resp_estado.status_code == 200
+        data_estado = resp_estado.json()
+        assert data_estado["estado"] == "en_preparacion"
+        assert data_estado["demora_estimada_min"] == 50
+        assert data_estado["mensaje_whatsapp_demora"] == ""
+
+        # Actualizar estado solicitando mensaje WhatsApp de demora
+        resp_estado_msg = client.patch(
+            f"/api/v1/pedidos/{pedido['id']}/estado",
+            json={
+                "estado": "confirmado",
+                "operador": "op_centro",
+                "demora_estimada_min": 45,
+                "generar_mensaje_demora": True,
+            },
+        )
+        assert resp_estado_msg.status_code == 200
+        data_msg = resp_estado_msg.json()
+        assert data_msg["estado"] == "confirmado"
+        assert data_msg["demora_estimada_min"] == 45
+        assert "45 minutos" in data_msg["mensaje_whatsapp_demora"]
+        assert "Valeria Ruiz" in data_msg["mensaje_whatsapp_demora"]
+        assert f"#{pedido['numero_pedido']}" in data_msg["mensaje_whatsapp_demora"]
+
+
+def test_patch_comprobante_y_filtro_pedidos_estado_fecha():
+    _reset_memory_state()
+    dt_day1 = datetime(2026, 12, 3, 19, 0, tzinfo=ARG_TZ)
+    dt_day2 = datetime(2026, 12, 4, 19, 0, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        with patch("app.services.schedule_service.datetime", _make_fixed_dt_cls(dt_day1)):
+            p1 = order_service.create_order(
+                PedidoCreateRequest(
+                    cliente_nombre="Cliente Día 1",
+                    cliente_whatsapp="5492344111111",
+                    direccion_entrega="Moreno y Mitre, Saladillo",
+                    metodo_pago="transferencia",
+                    items=[
+                        PedidoItemCreate(
+                            producto_id="bbbb1111-1111-1111-1111-111111111111",
+                            nombre_snapshot="Combo Café",
+                            cantidad_pedida=1,
+                            precio_unitario=5200.0,
+                            requiere_cocina=False,
+                            local_codigo="SHOP_SHELL",
+                        )
+                    ],
+                ),
+                now=dt_day1,
+            )
+
+        with patch("app.services.schedule_service.datetime", _make_fixed_dt_cls(dt_day2)):
+            p2 = order_service.create_order(
+                PedidoCreateRequest(
+                    cliente_nombre="Cliente Día 2",
+                    cliente_whatsapp="5492344222222",
+                    direccion_entrega="Av. Moreno 3100, Saladillo",
+                    metodo_pago="efectivo",
+                    items=[
+                        PedidoItemCreate(
+                            producto_id="aaaa4444-4444-4444-4444-444444444444",
+                            nombre_snapshot="Docena de Facturas Surtidas",
+                            cantidad_pedida=1,
+                            precio_unitario=6200.0,
+                            requiere_cocina=False,
+                            local_codigo="PANADERIA_PASTELERIA",
+                        )
+                    ],
+                ),
+                now=dt_day2,
+            )
+
+        resp_comp = client.patch(
+            f"/api/v1/pedidos/{p1.id}/comprobante",
+            json={
+                "comprobante_verificado": True,
+                "comprobante_nota": "Transferencia MP #99812 acreditada",
+                "operador": "caja_principal",
+            },
+        )
+        assert resp_comp.status_code == 200
+        comp_data = resp_comp.json()
+        assert comp_data["comprobante_verificado"] is True
+        assert comp_data["comprobante_nota"] == "Transferencia MP #99812 acreditada"
+
+        # Cambiar estado de p2 a entregado
+        resp_st = client.patch(
+            f"/api/v1/pedidos/{p2.id}/estado",
+            json={"estado": "entregado", "operador": "moto_1"},
+        )
+        assert resp_st.status_code == 200
+
+        # Filtrar por fecha y estado
+        resp_f1 = client.get("/api/v1/pedidos?fecha=2026-12-03")
+        assert resp_f1.status_code == 200
+        assert [p["id"] for p in resp_f1.json()] == [p1.id]
+
+        resp_f2_ent = client.get("/api/v1/pedidos?fecha=2026-12-04&estado=entregado")
+        assert resp_f2_ent.status_code == 200
+        assert [p["id"] for p in resp_f2_ent.json()] == [p2.id]
+
+
+def test_adjust_stock_syncs_supabase_when_available():
+    _reset_memory_state()
+    dt = datetime(2026, 12, 3, 20, 0, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        pedido = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Matías Sosa",
+                cliente_whatsapp="5492344333999",
+                direccion_entrega="Rivadavia 2850, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="aaaa1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Hamburguesa La Vienesa Completa",
+                        cantidad_pedida=2,
+                        precio_unitario=9500.0,
+                        requiere_cocina=True,
+                        local_codigo="RESTOBAR",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+
+    mock_client = MagicMock()
+    mock_table = MagicMock()
+    mock_client.table.return_value = mock_table
+    mock_table.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+    mock_table.insert.return_value.execute.return_value = MagicMock(data=[])
+
+    with patch("app.services.order_service.get_supabase_client", return_value=mock_client):
+        updated = order_service.adjust_order_items_for_stock(
+            pedido,
+            AjusteStockRequest(
+                operador="op_supabase",
+                ajustes=[
+                    AjusteItemStockInput(
+                        item_id=pedido.items[0].id,
+                        cantidad_final=1,
+                        motivo_ajuste="Stock limitado",
+                    )
+                ],
+            ),
+        )
+
+    assert updated.estado == "ajuste_stock"
+    assert updated.total == 11000.0
+    called_tables = [c.args[0] for c in mock_client.table.call_args_list]
+    assert "pedidos" in called_tables
+    assert "pedido_items" in called_tables
+    assert "pedido_eventos_auditoria" in called_tables
+
+
+def test_comanda_moto_orden_estricto_retiro_y_omision_unidades_sin_items():
+    _reset_memory_state()
+    dt = datetime(2026, 12, 3, 20, 15, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        # Pedido cargado en orden inverso: Restobar -> Panadería -> Shop Shell
+        pedido_3_unidades = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Camila Díaz",
+                cliente_whatsapp="5492344777111",
+                direccion_entrega="Belgrano 3200, Saladillo",
+                referencias="Portón blanco",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="aaaa1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Hamburguesa La Vienesa Completa",
+                        cantidad_pedida=1,
+                        precio_unitario=9500.0,
+                        requiere_cocina=True,
+                        local_id=RESTOBAR_ID,
+                        unidad_negocio_codigo="RESTOBAR",
+                    ),
+                    PedidoItemCreate(
+                        producto_id="aaaa4444-4444-4444-4444-444444444444",
+                        nombre_snapshot="Docena de Facturas Surtidas",
+                        cantidad_pedida=1,
+                        precio_unitario=6200.0,
+                        requiere_cocina=False,
+                        local_id=PANADERIA_ID,
+                        unidad_negocio_codigo="PANADERIA_PASTELERIA",
+                    ),
+                    PedidoItemCreate(
+                        producto_id="bbbb1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Combo Café con Leche + 3 Medialunas",
+                        cantidad_pedida=1,
+                        precio_unitario=5200.0,
+                        requiere_cocina=False,
+                        local_id=SHOP_SHELL_ID,
+                        unidad_negocio_codigo="SHOP_SHELL",
+                    ),
+                ],
+            ),
+            now=dt,
+        )
+
+        # Pedido solo con Restobar y Shop Shell (sin Panadería)
+        pedido_2_unidades = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Lucas Pereyra",
+                cliente_whatsapp="5492344888222",
+                direccion_entrega="Zona Quintas, Saladillo",
+                referencias="Tranqueras verdes",
+                metodo_pago="transferencia",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="aaaa3333-3333-3333-3333-333333333333",
+                        nombre_snapshot="Pizza Muzzarella Grande",
+                        cantidad_pedida=1,
+                        precio_unitario=10800.0,
+                        requiere_cocina=True,
+                        local_codigo="RESTOBAR",
+                    ),
+                    PedidoItemCreate(
+                        producto_id="bbbb3333-3333-3333-3333-333333333333",
+                        nombre_snapshot="Agua Mineral Sin Gas 1.5L",
+                        cantidad_pedida=1,
+                        precio_unitario=2500.0,
+                        requiere_cocina=False,
+                        local_codigo="SHOP_SHELL",
+                    ),
+                ],
+            ),
+            now=dt,
+        )
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=None),
+        patch("app.services.operations_service.get_supabase_client", return_value=None),
+    ):
+        # Caso 1: pedido con las 3 unidades -> Shop Shell -> Panadería -> Restobar -> Domicilio
+        resp_3 = client.post(
+            "/api/v1/rutas",
+            json={
+                "local_origen_id": RESTOBAR_ID,
+                "repartidor_nombre": "Martín Moto",
+                "moto_patente": "A123BCD",
+                "pedido_ids": [pedido_3_unidades.id],
+            },
+        )
+        assert resp_3.status_code == 201
+        comanda_3 = resp_3.json()
+        pasos_3 = comanda_3["pasos_retiro"]
+        assert [p["tipo"] for p in pasos_3] == ["retiro", "retiro", "retiro", "entrega"]
+        assert [p["unidad_negocio_codigo"] for p in pasos_3[:3]] == [
+            "SHOP_SHELL",
+            "PANADERIA_PASTELERIA",
+            "RESTOBAR",
+        ]
+        assert pasos_3[0]["direccion"] == "Ruta 205 y Av. Pereyra"
+        assert pasos_3[1]["direccion"] == "Av. Moreno 3100"
+        assert pasos_3[2]["direccion"] == "Moreno y Mitre"
+        assert pasos_3[3]["cliente_nombre"] == "Camila Díaz"
+        assert pasos_3[3]["cliente_whatsapp"] == "5492344777111"
+        assert pasos_3[3]["direccion"] == "Belgrano 3200, Saladillo"
+        assert pasos_3[3]["referencias"] == "Portón blanco"
+        assert "Dentro del Perímetro" in pasos_3[3]["zona_nombre"]
+
+        # Parada también tiene pasos_retiro en el mismo orden
+        assert [p["unidad_negocio_codigo"] for p in comanda_3["paradas"][0]["pasos_retiro"][:3]] == [
+            "SHOP_SHELL",
+            "PANADERIA_PASTELERIA",
+            "RESTOBAR",
+        ]
+
+        wa = comanda_3["resumen_whatsapp_moto"]
+        idx_shop = wa.index("Shop Shell")
+        idx_pan = wa.index("Panadería y Pastelería")
+        idx_resto = wa.index("Restobar")
+        idx_entrega = wa.index("ENTREGA AL DOMICILIO")
+        assert idx_shop < idx_pan < idx_resto < idx_entrega
+
+        # Caso 2: pedido con 2 unidades -> omite Panadería, mantiene Shop Shell -> Restobar -> Domicilio
+        resp_2 = client.post(
+            "/api/v1/rutas",
+            json={
+                "local_origen_id": RESTOBAR_ID,
+                "repartidor_nombre": "Martín Moto",
+                "pedido_ids": [pedido_2_unidades.id],
+            },
+        )
+        assert resp_2.status_code == 201
+        comanda_2 = resp_2.json()
+        pasos_2 = comanda_2["pasos_retiro"]
+        assert [p["tipo"] for p in pasos_2] == ["retiro", "retiro", "entrega"]
+        assert [p["unidad_negocio_codigo"] for p in pasos_2[:2]] == [
+            "SHOP_SHELL",
+            "RESTOBAR",
+        ]
+        assert "Panadería" not in comanda_2["resumen_whatsapp_moto"]
+        assert "Fuera del Perímetro" in pasos_2[2]["zona_nombre"]
+
+
+def test_resumen_caja_diario_entregados_transferencias_y_exportar_csv():
+    _reset_memory_state()
+    dt = datetime(2026, 12, 3, 20, 30, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        # Pedido 1: Efectivo, ENTREGADO (subtotal 9500, envío 1500, total 11000)
+        p_ef = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Carlos Efectivo",
+                cliente_whatsapp="5492344111001",
+                direccion_entrega="Rivadavia 2850, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="aaaa1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Hamburguesa La Vienesa Completa",
+                        cantidad_pedida=1,
+                        precio_unitario=9500.0,
+                        requiere_cocina=True,
+                        local_codigo="RESTOBAR",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+        p_ef.estado = "entregado"
+
+        # Pedido 2: Transferencia VERIFICADA, ENTREGADO (subtotal 6200, envío 1500, total 7700)
+        p_tr_ok = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Ana Transf OK",
+                cliente_whatsapp="5492344111002",
+                direccion_entrega="Av. Moreno 3100, Saladillo",
+                metodo_pago="transferencia",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="aaaa4444-4444-4444-4444-444444444444",
+                        nombre_snapshot="Docena de Facturas Surtidas",
+                        cantidad_pedida=1,
+                        precio_unitario=6200.0,
+                        requiere_cocina=False,
+                        local_codigo="PANADERIA_PASTELERIA",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+        p_tr_ok.estado = "entregado"
+        p_tr_ok.comprobante_verificado = True
+        p_tr_ok.comprobante_nota = "OK MP"
+
+        # Pedido 3: Transferencia PENDIENTE verificación, en_preparacion (subtotal 5200, envío 1500, total 6700)
+        p_tr_pend = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Pedro Transf Pendiente",
+                cliente_whatsapp="5492344111003",
+                direccion_entrega="Moreno y Mitre, Saladillo",
+                metodo_pago="transferencia",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="bbbb1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Combo Café con Leche + 3 Medialunas",
+                        cantidad_pedida=1,
+                        precio_unitario=5200.0,
+                        requiere_cocina=False,
+                        local_codigo="SHOP_SHELL",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+        p_tr_pend.estado = "en_preparacion"
+
+        # Pedido 4: Cancelado (no debe sumarse en métricas de caja)
+        p_canc = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Pedido Cancelado",
+                cliente_whatsapp="5492344111004",
+                direccion_entrega="Moreno y Mitre, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="bbbb3333-3333-3333-3333-333333333333",
+                        nombre_snapshot="Agua 1.5L",
+                        cantidad_pedida=1,
+                        precio_unitario=2500.0,
+                        requiere_cocina=False,
+                        local_codigo="SHOP_SHELL",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+        p_canc.estado = "cancelado"
+
+        resp_resumen = client.get("/api/v1/caja/resumen?local_id=ALL&fecha_operativa=2026-12-03")
+        assert resp_resumen.status_code == 200
+        resumen = resp_resumen.json()
+
+        assert resumen["cantidad_pedidos"] == 3
+        assert resumen["cantidad_entregados"] == 2
+        assert resumen["total_facturacion_productos"] == 20900.0  # 9500 + 6200 + 5200
+        assert resumen["total_envios"] == 4500.0  # 1500 * 3
+        assert resumen["total_ventas_brutas"] == 25400.0  # 11000 + 7700 + 6700
+        assert resumen["total_efectivo_esperado"] == 11000.0
+        assert resumen["total_transferencias"] == 14400.0
+        assert resumen["transferencias_verificadas"] == 7700.0
+        assert resumen["transferencias_pendientes"] == 6700.0
+
+        # Exportar CSV
+        resp_csv = client.get("/api/v1/caja/exportar-csv?local_id=ALL&fecha_operativa=2026-12-03")
+        assert resp_csv.status_code == 200
+        assert "text/csv" in resp_csv.headers["content-type"]
+        assert "cierre_caja_2026-12-03.csv" in resp_csv.headers["content-disposition"]
+
+        rows = list(csv.reader(io.StringIO(resp_csv.text)))
+        assert rows[0][0] == "numero_pedido"
+        flat_text = resp_csv.text
+        assert "Carlos Efectivo" in flat_text
+        assert "Ana Transf OK" in flat_text
+        assert "Pedro Transf Pendiente" in flat_text
+        assert "cantidad_entregados,2" in flat_text
+        assert "total_facturacion_productos,20900.00" in flat_text
+        assert "transferencias_verificadas,7700.00" in flat_text
+        assert "transferencias_pendientes,6700.00" in flat_text
+
+
+def test_list_orders_supabase_filters_and_fallback():
+    _reset_memory_state()
+    mock_client = MagicMock()
+    mock_pedidos_table = MagicMock()
+    mock_items_table = MagicMock()
+
+    def table_router(name: str):
+        return mock_pedidos_table if name == "pedidos" else mock_items_table
+
+    mock_client.table.side_effect = table_router
+
+    chain = mock_pedidos_table.select.return_value.order.return_value
+    chain.eq.return_value = chain
+    chain.gte.return_value = chain
+    chain.lte.return_value = chain
+    chain.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "ord-supa-1",
+                "numero_pedido": 5001,
+                "local_id": RESTOBAR_ID,
+                "cliente_nombre": "Sofía Supabase",
+                "cliente_whatsapp": "5492344900100",
+                "estado": "confirmado",
+                "direccion_entrega": "Moreno y Mitre, Saladillo",
+                "lat": -35.6378,
+                "lng": -59.7785,
+                "es_dentro_perimetro": True,
+                "subtotal": 9500.0,
+                "costo_envio": 1500.0,
+                "descuento": 0.0,
+                "total": 11000.0,
+                "metodo_pago": "transferencia",
+                "demora_estimada_min": 40,
+                "comprobante_verificado": True,
+                "comprobante_nota": "Verificado",
+                "created_at": "2026-12-03T21:00:00-03:00",
+            }
+        ]
+    )
+    mock_items_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "item-supa-1",
+                "pedido_id": "ord-supa-1",
+                "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                "nombre_snapshot": "Hamburguesa La Vienesa Completa",
+                "cantidad_pedida": 1,
+                "cantidad_final": 1,
+                "precio_unitario": 9500.0,
+                "subtotal_item": 9500.0,
+                "estado_item": "activo",
+                "local_id": RESTOBAR_ID,
+                "unidad_negocio_codigo": "RESTOBAR",
+            }
+        ]
+    )
+
+    with patch("app.services.order_service.get_supabase_client", return_value=mock_client):
+        orders = order_service.list_memory_orders(
+            local_id=RESTOBAR_ID,
+            estado="confirmado",
+            fecha="2026-12-03",
+        )
+
+    assert len(orders) == 1
+    assert orders[0].id == "ord-supa-1"
+    assert orders[0].demora_estimada_min == 40
+    assert orders[0].comprobante_verificado is True
+    assert orders[0].items[0].unidad_negocio_codigo == "RESTOBAR"
+
+    # Fallback seguro si falla Supabase
+    failing_client = MagicMock()
+    failing_client.table.side_effect = RuntimeError("network error")
+    with patch("app.services.order_service.get_supabase_client", return_value=failing_client):
+        fallback_orders = order_service.list_memory_orders(estado="confirmado", fecha="2026-12-03")
+    assert fallback_orders == []
+
