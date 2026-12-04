@@ -12,7 +12,10 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = True
     TIMEZONE: str = "America/Argentina/Buenos_Aires"
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGINS: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "https://lavienesaya.com.ar,https://www.lavienesaya.com.ar"
+    )
 
     # Supabase (siempre desde entorno, nunca hardcodeados)
     SUPABASE_URL: str = ""
