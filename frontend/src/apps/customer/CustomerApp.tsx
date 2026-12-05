@@ -399,12 +399,14 @@ export function CustomerApp() {
       <header className="rounded-3xl bg-stone-950 p-4 text-white shadow-lg">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
               Saladillo • 3 Unidades • 1 Solo Envío
             </p>
-            <h1 className="font-display text-2xl font-bold tracking-tight">
-              La VienesaYa
-            </h1>
+            <img
+              src="/logo-lavienesa.png"
+              alt="La Vienesa YA!"
+              className="h-9 w-auto object-contain"
+            />
           </div>
           <div className="flex flex-col items-end gap-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-stone-800 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-300">

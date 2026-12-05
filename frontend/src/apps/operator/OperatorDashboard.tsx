@@ -155,15 +155,18 @@ export function OperatorDashboard() {
       <header className="rounded-2xl bg-stone-950 p-5 text-white shadow-lg print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500 text-stone-950 shadow">
-              <Monitor className="h-6 w-6" />
-            </div>
+            <img
+              src="/logo-lavienesa.png"
+              alt="La Vienesa YA!"
+              className="h-10 w-auto object-contain"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-extrabold tracking-tight">
-                  App Centro de Operaciones — La VienesaYa
+                  Centro de Operaciones
                 </h1>
-                <span className="rounded-full bg-stone-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-stone-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  <Monitor className="h-3 w-3" />
                   PC Windows
                 </span>
               </div>
