@@ -16,7 +16,12 @@ from app.schemas.pedido import (
     PedidoItemOut,
     PedidoOut,
 )
-from app.services.catalog_service import DEFAULT_PRODUCTOS, resolve_business_unit
+from app.services.catalog_service import (
+    _UNSET,
+    DEFAULT_PRODUCTOS,
+    get_unit_horario_schema,
+    resolve_business_unit,
+)
 from app.services.schedule_service import evaluate_local_schedule, validate_items_against_schedule
 from app.services.whatsapp_service import (
     build_whatsapp_delay_message,
@@ -377,11 +382,14 @@ def create_order(payload: PedidoCreateRequest, now: Optional[datetime] = None) -
         items_by_unit[unit.codigo][1].append(item)
 
     # Validar horario y corte de cocina por cada unidad de negocio presente en el pedido
+    sb_arg = None if get_supabase_client() is None else _UNSET
     for unit, unit_items in items_by_unit.values():
+        horario_vigente = get_unit_horario_schema(unit, now=now, supabase_client=sb_arg)
         estado_horario = evaluate_local_schedule(
             local_id=unit.id,
             local_nombre=unit.nombre,
             local_tipo=unit.tipo,
+            horario=horario_vigente,
             local_codigo=unit.codigo,
             now=now,
         )

@@ -1,0 +1,93 @@
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Query
+
+from app.schemas.admin import (
+    CategoriaOut,
+    ConfiguracionSistemaSchema,
+    HorarioUnidadAdminOut,
+    HorarioUnidadAdminUpdate,
+    ProductoAdminCreate,
+    ProductoAdminUpdate,
+)
+from app.schemas.catalogo import ProductoSchema
+from app.services.admin_service import (
+    create_product_admin,
+    delete_product_admin,
+    get_system_config,
+    list_categories,
+    list_products_admin,
+    list_unit_schedules,
+    update_product_admin,
+    update_system_config,
+    update_unit_schedule,
+)
+
+router = APIRouter(prefix="/admin", tags=["Administración y Configuración"])
+
+
+@router.get("/configuracion", response_model=ConfiguracionSistemaSchema)
+def obtener_configuracion_sistema():
+    return get_system_config()
+
+
+@router.put("/configuracion", response_model=ConfiguracionSistemaSchema)
+def actualizar_configuracion_sistema(payload: ConfiguracionSistemaSchema):
+    return update_system_config(payload)
+
+
+@router.get("/horarios", response_model=list[HorarioUnidadAdminOut])
+def listar_horarios_unidades():
+    return list_unit_schedules()
+
+
+@router.put("/horarios/{local_id}", response_model=HorarioUnidadAdminOut)
+def actualizar_horario_unidad(local_id: str, payload: HorarioUnidadAdminUpdate):
+    try:
+        return update_unit_schedule(local_id, payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/categorias", response_model=list[CategoriaOut])
+def listar_categorias_admin():
+    return list_categories()
+
+
+@router.get("/productos", response_model=list[ProductoSchema])
+def listar_productos_admin(local_id: Optional[str] = Query(default=None)):
+    return list_products_admin(local_id=local_id)
+
+
+@router.post("/productos", response_model=ProductoSchema, status_code=201)
+def crear_producto_admin(payload: ProductoAdminCreate):
+    try:
+        return create_product_admin(payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/productos/{producto_id}", response_model=ProductoSchema)
+@router.patch("/productos/{producto_id}", response_model=ProductoSchema)
+def actualizar_producto_admin(producto_id: str, payload: ProductoAdminUpdate):
+    try:
+        updated = update_product_admin(producto_id, payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return updated
+
+
+@router.delete("/productos/{producto_id}")
+def eliminar_producto_admin(producto_id: str):
+    deleted = delete_product_admin(producto_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return {"deleted": True, "id": producto_id}

@@ -1,7 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
 
-from app.core.config import settings
 from app.schemas.geo import GeoCheckRequest, GeoCheckResponse
 from app.schemas.pedido import (
     AjusteStockRequest,
@@ -12,6 +11,7 @@ from app.schemas.pedido import (
     PedidoEstadoUpdateRequest,
     PedidoOut,
 )
+from app.services.admin_service import get_system_config
 from app.services.order_service import (
     adjust_order_items_for_stock,
     create_order,
@@ -27,11 +27,12 @@ router = APIRouter(prefix="/pedidos", tags=["Pedidos y Delivery"])
 
 @router.get("/config-pago", response_model=ConfigPagoResponse)
 def obtener_config_pago():
+    sys_cfg = get_system_config()
     return ConfigPagoResponse(
-        alias=settings.BANK_ALIAS,
-        cbu=settings.BANK_CBU,
-        titular=settings.BANK_TITULAR,
-        whatsapp_operaciones=settings.WHATSAPP_OPERACIONES,
+        alias=sys_cfg.bank_alias,
+        cbu=sys_cfg.bank_cbu,
+        titular=sys_cfg.bank_titular,
+        whatsapp_operaciones=sys_cfg.whatsapp_operaciones,
     )
 
 

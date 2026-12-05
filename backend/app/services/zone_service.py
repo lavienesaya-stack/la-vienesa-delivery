@@ -6,6 +6,10 @@ import httpx
 
 from app.core.config import settings
 from app.schemas.geo import GeoCheckResponse
+from app.services.admin_service import get_system_config
+
+_INITIAL_FEE_INSIDE = settings.DEFAULT_DELIVERY_FEE_INSIDE
+_INITIAL_SURCHARGE_OUTSIDE = settings.DELIVERY_SURCHARGE_OUTSIDE
 
 # Polígono urbano de Saladillo delimitado por:
 # Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde
@@ -239,13 +243,26 @@ def evaluate_delivery_zone(
             use_nominatim=use_nominatim,
         )
 
+    if (
+        settings.DEFAULT_DELIVERY_FEE_INSIDE != _INITIAL_FEE_INSIDE
+        or settings.DELIVERY_SURCHARGE_OUTSIDE != _INITIAL_SURCHARGE_OUTSIDE
+    ):
+        fee_inside = round(settings.DEFAULT_DELIVERY_FEE_INSIDE, 2)
+        surcharge_outside = round(settings.DELIVERY_SURCHARGE_OUTSIDE, 2)
+        fee_outside = round(fee_inside + surcharge_outside, 2)
+    else:
+        sys_cfg = get_system_config()
+        fee_inside = round(sys_cfg.tarifa_envio_dentro, 2)
+        fee_outside = round(sys_cfg.tarifa_envio_fuera, 2)
+        surcharge_outside = round(max(0.0, fee_outside - fee_inside), 2)
+
     inside = point_in_polygon(lat=resolved_lat, lng=resolved_lng)
     if inside:
         return GeoCheckResponse(
             es_dentro_perimetro=True,
             zona_codigo="PERIMETRO_SALADILLO",
             zona_nombre="Dentro del Perímetro Urbano (Saladillo)",
-            costo_envio=round(settings.DEFAULT_DELIVERY_FEE_INSIDE, 2),
+            costo_envio=fee_inside,
             recargo_fuera_perimetro=0.0,
             tiempo_estimado_min=30,
             detalle_perimetro=(
@@ -257,13 +274,12 @@ def evaluate_delivery_zone(
             fuente_geocodificacion=fuente,
         )
 
-    outside_fee = round(settings.DEFAULT_DELIVERY_FEE_INSIDE + settings.DELIVERY_SURCHARGE_OUTSIDE, 2)
     return GeoCheckResponse(
         es_dentro_perimetro=False,
         zona_codigo="FUERA_PERIMETRO",
         zona_nombre="Fuera del Perímetro Urbano (Saladillo)",
-        costo_envio=outside_fee,
-        recargo_fuera_perimetro=round(settings.DELIVERY_SURCHARGE_OUTSIDE, 2),
+        costo_envio=fee_outside,
+        recargo_fuera_perimetro=surcharge_outside,
         tiempo_estimado_min=45,
         detalle_perimetro=(
             "Dirección fuera del cuadrante Dellatorre - Arrospide - M. Ledesma - Tomás Lissalde."

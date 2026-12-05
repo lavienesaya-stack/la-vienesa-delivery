@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1.routes import caja, catalogo, health, pedidos, rutas
+from app.api.v1.routes import admin, caja, catalogo, health, pedidos, rutas
 from app.core.config import settings
 
 app = FastAPI(
@@ -24,3 +24,4 @@ app.include_router(catalogo.router, prefix=API_V1_PREFIX)
 app.include_router(pedidos.router, prefix=API_V1_PREFIX)
 app.include_router(rutas.router, prefix=API_V1_PREFIX)
 app.include_router(caja.router, prefix=API_V1_PREFIX)
+app.include_router(admin.router, prefix=API_V1_PREFIX)

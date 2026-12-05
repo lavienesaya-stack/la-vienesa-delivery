@@ -55,8 +55,81 @@ export interface Producto {
   activo: boolean;
   disponible_ahora: boolean;
   local_id?: string;
+  local_codigo?: UnidadNegocioCodigo | string;
+  local_nombre?: string;
   unidad_negocio_codigo?: UnidadNegocioCodigo | string;
   unidad_negocio_nombre?: string;
+}
+
+export interface ConfiguracionSistema {
+  id?: string;
+  codigo?: string;
+  bank_alias: string;
+  bank_cbu: string;
+  bank_titular: string;
+  whatsapp_operaciones: string;
+  tarifa_envio_dentro: number;
+  tarifa_envio_fuera: number;
+  updated_by: string;
+  updated_at?: string;
+}
+
+export interface ConfiguracionSistemaUpdatePayload {
+  bank_alias: string;
+  bank_cbu: string;
+  bank_titular: string;
+  whatsapp_operaciones: string;
+  tarifa_envio_dentro: number;
+  tarifa_envio_fuera: number;
+  updated_by?: string;
+}
+
+export interface HorarioUnidadAdmin {
+  local_id: string;
+  local_codigo: UnidadNegocioCodigo | string;
+  local_nombre: string;
+  local_tipo: TipoLocal | string;
+  hora_apertura: string;
+  hora_cierre: string;
+  hora_corte_cocina: string | null;
+  activo: boolean;
+}
+
+export interface HorarioUnidadAdminUpdatePayload {
+  hora_apertura: string;
+  hora_cierre: string;
+  hora_corte_cocina: string | null;
+  activo: boolean;
+}
+
+export interface CategoriaAdmin {
+  id: string;
+  nombre: string;
+  orden: number;
+  requiere_cocina: boolean;
+  activo: boolean;
+}
+
+export interface ProductoAdminCreatePayload {
+  sku: string;
+  nombre: string;
+  descripcion: string;
+  categoria_id: string;
+  local_id: string;
+  precio_base: number;
+  requiere_cocina: boolean;
+  activo?: boolean;
+}
+
+export interface ProductoAdminUpdatePayload {
+  sku?: string;
+  nombre?: string;
+  descripcion?: string;
+  categoria_id?: string;
+  local_id?: string;
+  precio_base?: number;
+  requiere_cocina?: boolean;
+  activo?: boolean;
 }
 
 export interface UnidadNegocioCatalogo {

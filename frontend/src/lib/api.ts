@@ -1,15 +1,22 @@
 import type {
+  CategoriaAdmin,
   CierreCaja,
   ComandaRuta,
   ConfigPago,
+  ConfiguracionSistema,
+  ConfiguracionSistemaUpdatePayload,
   EstadoHorario,
   EstadoPedido,
   GeoCheckRequestInput,
   GeoCheckResponse,
+  HorarioUnidadAdmin,
+  HorarioUnidadAdminUpdatePayload,
   Local,
   MetodoPago,
   Pedido,
   Producto,
+  ProductoAdminCreatePayload,
+  ProductoAdminUpdatePayload,
 } from "../types/domain";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
@@ -37,7 +44,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
           : "Error de comunicación con la API";
     throw new ApiError(detailText, res.status);
   }
-  return res.json() as Promise<T>;
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  const text = await res.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }
 
 const SALADILLO_FALLBACK_GEO = {
@@ -391,6 +405,58 @@ export const api = {
     `${API_BASE}/caja/exportar-csv?local_id=${encodeURIComponent(
       localId
     )}&fecha_operativa=${encodeURIComponent(fechaOperativa)}`,
+
+  // --- Administración: Configuración, Horarios y Catálogo ---
+  obtenerConfiguracionSistema: () =>
+    request<ConfiguracionSistema>("/admin/configuracion"),
+
+  guardarConfiguracionSistema: (payload: ConfiguracionSistemaUpdatePayload) =>
+    request<ConfiguracionSistema>("/admin/configuracion", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  listarHorariosAdmin: () =>
+    request<HorarioUnidadAdmin[]>("/admin/horarios"),
+
+  guardarHorarioAdmin: (
+    localId: string,
+    payload: HorarioUnidadAdminUpdatePayload
+  ) =>
+    request<HorarioUnidadAdmin>(`/admin/horarios/${encodeURIComponent(localId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  listarCategoriasAdmin: () =>
+    request<CategoriaAdmin[]>("/admin/categorias"),
+
+  listarProductosAdmin: (localId?: string) =>
+    request<Producto[]>(
+      localId
+        ? `/admin/productos?local_id=${encodeURIComponent(localId)}`
+        : "/admin/productos"
+    ),
+
+  crearProductoAdmin: (payload: ProductoAdminCreatePayload) =>
+    request<Producto>("/admin/productos", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  actualizarProductoAdmin: (id: string, payload: ProductoAdminUpdatePayload) =>
+    request<Producto>(`/admin/productos/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  eliminarProductoAdmin: (id: string) =>
+    request<{ ok?: boolean; id?: string; detail?: string } | void>(
+      `/admin/productos/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+      }
+    ),
 };
 
 export function formatARS(amount: number): string {

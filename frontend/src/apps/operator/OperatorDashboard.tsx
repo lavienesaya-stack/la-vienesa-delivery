@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Monitor,
   PackageCheck,
+  Settings,
   ShieldAlert,
 } from "lucide-react";
 import { api, formatARS } from "../../lib/api";
@@ -13,8 +14,9 @@ import type { EstadoPedido, Local, Pedido } from "../../types/domain";
 import { OrdersBoard } from "./OrdersBoard";
 import { MotoDispatchPanel } from "./MotoDispatchPanel";
 import { DailyCashClosePanel } from "./DailyCashClosePanel";
+import { AdminConfigCatalogPanel } from "./AdminConfigCatalogPanel";
 
-type Tab = "pedidos" | "moto" | "caja";
+type Tab = "pedidos" | "moto" | "caja" | "config";
 
 const DEFAULT_ORIGIN_LOCAL_ID = "11111111-1111-1111-1111-111111111111";
 
@@ -60,7 +62,7 @@ export function OperatorDashboard() {
     return () => window.clearInterval(intervalId);
   }, [autoRefresh, fetchPedidos]);
 
-  // Atajos de teclado Alt+1 / Alt+2 / Alt+3 para cambiar rápido entre módulos
+  // Atajos de teclado Alt+1 / Alt+2 / Alt+3 / Alt+4 para cambiar rápido entre módulos
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.altKey) return;
@@ -73,6 +75,9 @@ export function OperatorDashboard() {
       } else if (e.key === "3") {
         e.preventDefault();
         setTab("caja");
+      } else if (e.key === "4") {
+        e.preventDefault();
+        setTab("config");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -163,7 +168,7 @@ export function OperatorDashboard() {
                 </span>
               </div>
               <p className="text-xs text-stone-400">
-                Saladillo • Coordinación Shop Shell, Panadería y Restobar • Atajos Alt+1 / Alt+2 / Alt+3
+                Saladillo • Coordinación Shop Shell, Panadería y Restobar • Atajos Alt+1 / Alt+2 / Alt+3 / Alt+4
               </p>
             </div>
           </div>
@@ -195,9 +200,9 @@ export function OperatorDashboard() {
           </div>
         </div>
 
-        {/* Métricas rápidas del turno + Navegación de 3 módulos */}
+        {/* Métricas rápidas del turno + Navegación de 4 módulos */}
         <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-12">
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:col-span-6">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:col-span-5">
             <div className="rounded-xl border border-stone-800 bg-stone-900/90 px-3.5 py-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-stone-400">
@@ -265,7 +270,7 @@ export function OperatorDashboard() {
             </div>
           </div>
 
-          <nav className="grid grid-cols-3 gap-2 rounded-xl bg-stone-900 p-1.5 lg:col-span-6">
+          <nav className="grid grid-cols-2 gap-2 rounded-xl bg-stone-900 p-1.5 sm:grid-cols-4 lg:col-span-7">
             <button
               type="button"
               onClick={() => setTab("pedidos")}
@@ -304,6 +309,19 @@ export function OperatorDashboard() {
               <Calculator className="h-4 w-4 shrink-0" />
               <span>Control de Caja y Entregados</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("config")}
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
+                tab === "config"
+                  ? "bg-amber-500 text-stone-950 shadow"
+                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
+              }`}
+            >
+              <Settings className="h-4 w-4 shrink-0" />
+              <span>Config. y Catálogo</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -333,6 +351,18 @@ export function OperatorDashboard() {
           localId={effectiveLocalId}
           pedidos={pedidos}
           onUpdateComprobante={handleUpdateComprobante}
+        />
+      )}
+
+      {tab === "config" && (
+        <AdminConfigCatalogPanel
+          locales={locales}
+          onCatalogUpdated={() => {
+            api
+              .listarLocales()
+              .then((data) => setLocales(data))
+              .catch(() => {});
+          }}
         />
       )}
     </div>

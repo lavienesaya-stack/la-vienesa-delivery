@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: lavienesaya-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: TIMEZONE
+        value: America/Argentina/Buenos_Aires
+      - key: CORS_ORIGINS
+        value: https://lavienesaya.com.ar,https://www.lavienesaya.com.ar,http://localhost:5173
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: BANK_ALIAS
+        value: LAVIENESA.SALADILLO
+      - key: BANK_CBU
+        sync: false
+      - key: BANK_TITULAR
+        value: La Vienesa S.R.L.
+      - key: WHATSAPP_OPERACIONES
+        sync: false

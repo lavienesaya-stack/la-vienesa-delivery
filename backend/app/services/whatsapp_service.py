@@ -1,8 +1,8 @@
 from collections import defaultdict
 
-from app.core.config import settings
 from app.schemas.operaciones import ComandaRutaOut
 from app.schemas.pedido import PedidoItemOut, PedidoOut
+from app.services.admin_service import get_system_config
 
 
 def format_ars(amount: float) -> str:
@@ -81,14 +81,15 @@ def build_whatsapp_order_summary(pedido: PedidoOut, is_stock_adjustment: bool = 
         )
 
     if pedido.metodo_pago == "transferencia":
+        sys_cfg = get_system_config()
         lines.append("")
         lines.append("*Datos para transferencia:*")
-        lines.append(f"Alias: {settings.BANK_ALIAS}")
-        lines.append(f"CBU: {settings.BANK_CBU}")
-        lines.append(f"Titular: {settings.BANK_TITULAR}")
+        lines.append(f"Alias: {sys_cfg.bank_alias}")
+        lines.append(f"CBU: {sys_cfg.bank_cbu}")
+        lines.append(f"Titular: {sys_cfg.bank_titular}")
         lines.append(
             f"*IMPORTANTE:* Enviar el comprobante al Centro de Operaciones "
-            f"({settings.WHATSAPP_OPERACIONES}) antes de la salida de la moto."
+            f"({sys_cfg.whatsapp_operaciones}) antes de la salida de la moto."
         )
 
     if pedido.observaciones:
@@ -117,8 +118,9 @@ def build_whatsapp_delay_message(pedido: PedidoOut) -> str:
         f"Dirección: {pedido.direccion_entrega}",
     ]
     if pedido.metodo_pago == "transferencia" and not pedido.comprobante_verificado:
+        sys_cfg = get_system_config()
         lines.append(
-            f"Recordá enviar el comprobante de transferencia al {settings.WHATSAPP_OPERACIONES} "
+            f"Recordá enviar el comprobante de transferencia al {sys_cfg.whatsapp_operaciones} "
             "antes de la salida de la moto."
         )
     lines.append("¡Gracias por elegir La VienesaYa!")
