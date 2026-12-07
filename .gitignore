@@ -21,8 +21,9 @@ frontend/dist/
 frontend/.vite/
 *.local
 
-# OS / IDE
+# OS / IDE / Diseño
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+*.cdr
