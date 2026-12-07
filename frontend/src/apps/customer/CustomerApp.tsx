@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Clock,
   Croissant,
   Flame,
   Fuel,
@@ -398,23 +397,12 @@ export function CustomerApp() {
     <div className="mx-auto min-h-screen max-w-md px-3 pb-28 pt-3">
       {/* Cabecera Hero Mobile-First */}
       <header className="rounded-3xl bg-stone-950 p-4 text-white shadow-lg">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
-              Saladillo • 3 Unidades • 1 Solo Envío
-            </p>
-            <img
-              src="/logo-lavienesa.png"
-              alt="La Vienesa YA!"
-              className="h-9 w-auto object-contain"
-            />
-          </div>
-          <div className="flex flex-col items-end gap-1">
-            <span className="inline-flex items-center gap-1 rounded-full bg-stone-800 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-300">
-              <Clock className="h-3 w-3" />
-              {nowHHMM} hs
-            </span>
-          </div>
+        <div className="w-full">
+          <img
+            src="/logo-lavienesa.png"
+            alt="La Vienesa YA!"
+            className="h-auto w-full object-contain"
+          />
         </div>
 
         {/* Estado en vivo compacto de las 3 unidades */}
@@ -501,22 +489,13 @@ export function CustomerApp() {
         <div className="mt-4 space-y-5">
           {/* Filtro horizontal de unidades */}
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => setUnitFilter("ALL")}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                unitFilter === "ALL"
-                  ? "border-stone-900 bg-stone-900 text-white"
-                  : "border-stone-300 bg-white text-stone-700"
-              }`}
-            >
-              Todas las unidades (3)
-            </button>
             {units.map((u) => (
               <button
                 key={u.codigo}
                 type="button"
-                onClick={() => setUnitFilter(u.codigo)}
+                onClick={() =>
+                  setUnitFilter((prev) => (prev === u.codigo ? "ALL" : u.codigo))
+                }
                 className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                   unitFilter === u.codigo
                     ? UNIT_THEME[u.codigo].pillActive
@@ -769,17 +748,21 @@ export function CustomerApp() {
         </div>
       )}
 
-      {/* Footer discreto de la tienda móvil */}
-      <footer className="mt-8 border-t border-stone-200 pt-4 text-center">
-        <p className="text-[11px] text-stone-400">
-          La Vienesa YA! • Saladillo, Buenos Aires
+      {/* Footer discreto de la tienda móvil (2 líneas, altura fija) */}
+      <footer className="mt-8 flex h-16 flex-col items-center justify-center gap-1 border-t border-stone-200 text-center">
+        <div className="flex items-center justify-center gap-2 text-[11px] text-stone-400">
+          <span>La Vienesa YA! • Saladillo, Buenos Aires</span>
+          <span>•</span>
+          <Link
+            to="/operaciones"
+            className="font-medium text-stone-400 underline-offset-2 transition hover:text-stone-600 hover:underline"
+          >
+            Acceso Operadores
+          </Link>
+        </div>
+        <p className="text-[11px] font-medium text-stone-400">
+          Matias Vidal - Desarrollo de Software
         </p>
-        <Link
-          to="/operaciones"
-          className="mt-1 inline-block text-[11px] font-medium text-stone-400 underline-offset-2 transition hover:text-stone-600 hover:underline"
-        >
-          Acceso Operadores
-        </Link>
       </footer>
 
       {/* Barra flotante móvil del Carrito Unificado */}
