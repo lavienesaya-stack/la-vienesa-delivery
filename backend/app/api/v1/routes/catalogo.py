@@ -2,13 +2,15 @@ from typing import Optional
 from fastapi import APIRouter, Query
 
 from app.core.supabase_client import get_supabase_client
+from app.schemas.admin import CategoriaOut
 from app.schemas.catalogo import EstadoHorarioResponse, LocalSchema, ProductoSchema
 from app.services.catalog_service import (
-    _UNSET,
+    _ALIAS_TO_CODE,
     DEFAULT_LOCALES,
     get_unit_horario_schema,
     list_active_locales,
     list_active_products,
+    list_categories,
 )
 from app.services.schedule_service import evaluate_local_schedule
 
@@ -16,13 +18,17 @@ router = APIRouter(prefix="/catalogo", tags=["Catálogo y Locales"])
 
 
 def _catalog_supabase_arg():
-    client = get_supabase_client()
-    return None if client is None else _UNSET
+    return get_supabase_client()
 
 
 @router.get("/locales", response_model=list[LocalSchema])
 def listar_locales():
     return list_active_locales(supabase_client=_catalog_supabase_arg())
+
+
+@router.get("/categorias", response_model=list[CategoriaOut])
+def listar_categorias():
+    return list_categories(supabase_client=_catalog_supabase_arg())
 
 
 @router.get("/locales/{local_id}/horario", response_model=EstadoHorarioResponse)
@@ -34,7 +40,9 @@ def estado_horario_local(local_id: str):
     if not local:
         # También permitir búsqueda por código (SHOP_SHELL, PANADERIA_PASTELERIA, RESTOBAR)
         by_code = {loc.codigo.upper(): loc for loc in locales_list}
-        local = by_code.get(local_id.strip().upper(), DEFAULT_LOCALES[2])
+        raw_code = local_id.strip().upper()
+        normalized = _ALIAS_TO_CODE.get(raw_code, raw_code)
+        local = by_code.get(normalized) or by_code.get(raw_code) or DEFAULT_LOCALES[2]
     horario = get_unit_horario_schema(local, supabase_client=sb_arg)
     return evaluate_local_schedule(
         local_id=local.id,

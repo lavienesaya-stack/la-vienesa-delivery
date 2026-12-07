@@ -1,8 +1,16 @@
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, Query
+
 from app.schemas.operaciones import ComandaRutaCreateRequest, ComandaRutaOut
-from app.services.operations_service import create_moto_route
+from app.services.operations_service import create_moto_route, list_moto_routes
 
 router = APIRouter(prefix="/rutas", tags=["Comandas de Ruta Moto"])
+
+
+@router.get("", response_model=list[ComandaRutaOut])
+def listar_comandas_moto(local_id: Optional[str] = Query(default=None)):
+    return list_moto_routes(local_id=local_id)
 
 
 @router.post("", response_model=ComandaRutaOut, status_code=201)

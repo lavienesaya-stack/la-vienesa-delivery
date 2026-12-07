@@ -594,23 +594,43 @@ def list_memory_orders(
     return sorted(orders, key=lambda o: o.numero_pedido, reverse=True)
 
 
-def get_memory_order(pedido_id: str) -> Optional[PedidoOut]:
-    """Obtiene un pedido por ID desde memoria o Supabase."""
-    if pedido_id in _MEMORY_ORDERS:
-        return _MEMORY_ORDERS[pedido_id]
-
+def get_order_by_id(pedido_id: str) -> Optional[PedidoOut]:
+    """
+    Obtiene un pedido por ID consultando Supabase (pedidos + pedido_items)
+    cuando está disponible, con fallback seguro a _MEMORY_ORDERS.
+    """
     client = get_supabase_client()
     if client:
         try:
             res = client.table("pedidos").select("*").eq("id", pedido_id).execute()
-            if res.data:
+            rows = getattr(res, "data", None)
+            if isinstance(rows, list) and rows:
                 items_res = (
                     client.table("pedido_items")
                     .select("*")
                     .eq("pedido_id", pedido_id)
                     .execute()
                 )
-                return _row_to_pedido_out(res.data[0], items_res.data or [])
+                items_data = getattr(items_res, "data", None)
+                pedido_out = _row_to_pedido_out(
+                    rows[0],
+                    items_data if isinstance(items_data, list) else [],
+                )
+                _MEMORY_ORDERS[pedido_out.id] = pedido_out
+                return pedido_out
         except Exception as exc:
-            logger.warning("Fallo lectura de pedido %s en Supabase: %s", pedido_id, exc)
-    return None
+            logger.warning(
+                "Fallo lectura de pedido %s en Supabase, usando memoria: %s",
+                pedido_id,
+                exc,
+            )
+
+    return _MEMORY_ORDERS.get(pedido_id)
+
+
+def get_memory_order(pedido_id: str) -> Optional[PedidoOut]:
+    """Obtiene un pedido por ID desde memoria o Supabase."""
+    if pedido_id in _MEMORY_ORDERS:
+        return _MEMORY_ORDERS[pedido_id]
+
+    return get_order_by_id(pedido_id)

@@ -24,6 +24,7 @@ def _reset_memory_state() -> None:
     order_service._MEMORY_ORDERS.clear()
     order_service._ORDER_COUNTER = 1000
     operations_service._MEMORY_ROUTES.clear()
+    operations_service._MEMORY_CASH_CLOSES.clear()
     operations_service._ROUTE_SEQ = 0
 
 
@@ -584,4 +585,434 @@ def test_list_orders_supabase_filters_and_fallback():
     with patch("app.services.order_service.get_supabase_client", return_value=failing_client):
         fallback_orders = order_service.list_memory_orders(estado="confirmado", fecha="2026-12-03")
     assert fallback_orders == []
+
+
+def test_get_order_by_id_supabase_and_memory_fallback():
+    _reset_memory_state()
+    dt = datetime(2026, 12, 3, 20, 0, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        mem_order = order_service.create_order(
+            PedidoCreateRequest(
+                cliente_nombre="Cliente Memoria",
+                cliente_whatsapp="5492344100999",
+                direccion_entrega="Moreno y Mitre, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="bbbb1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Combo Café",
+                        cantidad_pedida=1,
+                        precio_unitario=5200.0,
+                        requiere_cocina=False,
+                        local_codigo="SHOP_SHELL",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+
+    mock_client = MagicMock()
+    mock_pedidos_table = MagicMock()
+    mock_items_table = MagicMock()
+    mock_client.table.side_effect = lambda name: (
+        mock_pedidos_table if name == "pedidos" else mock_items_table
+    )
+    mock_pedidos_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "ord-supa-only",
+                "numero_pedido": 7777,
+                "local_id": RESTOBAR_ID,
+                "cliente_nombre": "Cliente Supabase",
+                "cliente_whatsapp": "5492344555666",
+                "estado": "confirmado",
+                "direccion_entrega": "Moreno y Mitre, Saladillo",
+                "lat": -35.6378,
+                "lng": -59.7785,
+                "es_dentro_perimetro": True,
+                "subtotal": 9500.0,
+                "costo_envio": 1500.0,
+                "descuento": 0.0,
+                "total": 11000.0,
+                "metodo_pago": "efectivo",
+                "created_at": "2026-12-03T20:10:00-03:00",
+            }
+        ]
+    )
+    mock_items_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "item-supa-only",
+                "pedido_id": "ord-supa-only",
+                "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                "nombre_snapshot": "Hamburguesa La Vienesa Completa",
+                "cantidad_pedida": 1,
+                "cantidad_final": 1,
+                "precio_unitario": 9500.0,
+                "subtotal_item": 9500.0,
+                "estado_item": "activo",
+                "local_id": RESTOBAR_ID,
+                "unidad_negocio_codigo": "RESTOBAR",
+            }
+        ]
+    )
+
+    with patch("app.services.order_service.get_supabase_client", return_value=mock_client):
+        found = order_service.get_order_by_id("ord-supa-only")
+
+    assert found is not None
+    assert found.id == "ord-supa-only"
+    assert found.numero_pedido == 7777
+    assert found.items[0].unidad_negocio_codigo == "RESTOBAR"
+
+    # Si Supabase falla, cae de forma segura a _MEMORY_ORDERS con warning
+    failing_client = MagicMock()
+    failing_client.table.side_effect = RuntimeError("timeout")
+    with patch("app.services.order_service.get_supabase_client", return_value=failing_client):
+        found_mem = order_service.get_order_by_id(mem_order.id)
+    assert found_mem is not None
+    assert found_mem.id == mem_order.id
+
+
+def test_create_and_list_moto_routes_supabase_and_fallback():
+    _reset_memory_state()
+    mock_client = MagicMock()
+
+    comandas_table = MagicMock()
+    paradas_table = MagicMock()
+    pedidos_table = MagicMock()
+    items_table = MagicMock()
+    audit_table = MagicMock()
+
+    tables = {
+        "comandas_ruta": comandas_table,
+        "comanda_paradas": paradas_table,
+        "pedidos": pedidos_table,
+        "pedido_items": items_table,
+        "pedido_eventos_auditoria": audit_table,
+    }
+    mock_client.table.side_effect = lambda name: tables[name]
+
+    # Pedido existe solo en Supabase (no está en _MEMORY_ORDERS)
+    pedidos_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "ord-route-supa",
+                "numero_pedido": 6100,
+                "local_id": RESTOBAR_ID,
+                "cliente_nombre": "Diego Ruta",
+                "cliente_whatsapp": "5492344000111",
+                "estado": "confirmado",
+                "direccion_entrega": "Rivadavia 2850, Saladillo",
+                "referencias": "Timbre 2",
+                "lat": -35.6378,
+                "lng": -59.7785,
+                "es_dentro_perimetro": True,
+                "subtotal": 14700.0,
+                "costo_envio": 1500.0,
+                "descuento": 0.0,
+                "total": 16200.0,
+                "metodo_pago": "efectivo",
+                "created_at": "2026-12-03T20:20:00-03:00",
+            }
+        ]
+    )
+    items_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "it-r1",
+                "pedido_id": "ord-route-supa",
+                "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                "nombre_snapshot": "Hamburguesa La Vienesa Completa",
+                "cantidad_pedida": 1,
+                "cantidad_final": 1,
+                "precio_unitario": 9500.0,
+                "subtotal_item": 9500.0,
+                "estado_item": "activo",
+                "local_id": RESTOBAR_ID,
+                "unidad_negocio_codigo": "RESTOBAR",
+            },
+            {
+                "id": "it-r2",
+                "pedido_id": "ord-route-supa",
+                "producto_id": "bbbb1111-1111-1111-1111-111111111111",
+                "nombre_snapshot": "Combo Café con Leche + 3 Medialunas",
+                "cantidad_pedida": 1,
+                "cantidad_final": 1,
+                "precio_unitario": 5200.0,
+                "subtotal_item": 5200.0,
+                "estado_item": "activo",
+                "local_id": SHOP_SHELL_ID,
+                "unidad_negocio_codigo": "SHOP_SHELL",
+            },
+        ]
+    )
+    comandas_table.select.return_value.order.return_value.limit.return_value.execute.return_value = MagicMock(
+        data=[{"codigo_ruta": "MOTO-004"}]
+    )
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=mock_client),
+        patch("app.services.operations_service.get_supabase_client", return_value=mock_client),
+    ):
+        comanda = operations_service.create_moto_route(
+            operations_service.ComandaRutaCreateRequest(
+                local_origen_id=RESTOBAR_ID,
+                repartidor_nombre="Luciano Moto",
+                moto_patente="B999XYZ",
+                pedido_ids=["ord-route-supa"],
+            )
+        )
+
+    assert comanda.codigo_ruta == "MOTO-005"
+    assert [p.tipo for p in comanda.pasos_retiro] == ["retiro", "retiro", "entrega"]
+    assert [p.unidad_negocio_codigo for p in comanda.pasos_retiro[:2]] == [
+        "SHOP_SHELL",
+        "RESTOBAR",
+    ]
+    comanda_insert_payload = comandas_table.insert.call_args.args[0]
+    assert "pasos_retiro_json" in comanda_insert_payload
+    assert len(comanda_insert_payload["pasos_retiro_json"]) == 3
+    assert comanda_insert_payload["resumen_whatsapp_moto"] == comanda.resumen_whatsapp_moto
+    paradas_table.insert.assert_called_once()
+    pedidos_table.update.assert_called_with({"estado": "en_ruta"})
+    audit_payload = audit_table.insert.call_args.args[0]
+    assert audit_payload["tipo_evento"] == "asignacion_ruta"
+
+    # Ahora probar GET /api/v1/rutas leyendo desde Supabase
+    comandas_table.select.return_value.order.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": comanda.id,
+                "codigo_ruta": comanda.codigo_ruta,
+                "local_origen_id": RESTOBAR_ID,
+                "repartidor_nombre": "Luciano Moto",
+                "moto_patente": "B999XYZ",
+                "estado": "en_camino",
+                "total_a_rendir_efectivo": 16200.0,
+                "pasos_retiro_json": [p.model_dump() for p in comanda.pasos_retiro],
+                "resumen_whatsapp_moto": comanda.resumen_whatsapp_moto,
+            }
+        ]
+    )
+    paradas_table.select.return_value.eq.return_value.order.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "comanda_id": comanda.id,
+                "pedido_id": "ord-route-supa",
+                "orden_entrega": 1,
+                "estado_entrega": "pendiente",
+                "cobrado_efectivo": 16200.0,
+            }
+        ]
+    )
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=mock_client),
+        patch("app.services.operations_service.get_supabase_client", return_value=mock_client),
+    ):
+        resp_get = client.get(f"/api/v1/rutas?local_id={SHOP_SHELL_ID}")
+
+    assert resp_get.status_code == 200
+    rutas_data = resp_get.json()
+    assert len(rutas_data) == 1
+    assert rutas_data[0]["codigo_ruta"] == "MOTO-005"
+    assert rutas_data[0]["paradas"][0]["pedido_id"] == "ord-route-supa"
+
+    # Fallback seguro a _MEMORY_ROUTES si Supabase falla
+    failing_client = MagicMock()
+    failing_client.table.side_effect = RuntimeError("db down")
+    with patch("app.services.operations_service.get_supabase_client", return_value=failing_client):
+        resp_fallback = client.get("/api/v1/rutas")
+    assert resp_fallback.status_code == 200
+    assert len(resp_fallback.json()) == 1
+    assert resp_fallback.json()[0]["codigo_ruta"] == "MOTO-005"
+
+
+def test_caja_diaria_pedidos_combinados_por_local_y_cierre_supabase():
+    _reset_memory_state()
+    dt = datetime(2026, 12, 3, 20, 45, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        # Pedido combinado: cabecera Restobar, ítems de Shop Shell ($5200), Panadería ($6200), Restobar ($9500)
+        # + 1 ítem de Panadería marcado sin_stock (no debe sumarse)
+        pedido_comb = order_service.create_order(
+            PedidoCreateRequest(
+                local_id=RESTOBAR_ID,
+                cliente_nombre="Laura Combinado",
+                cliente_whatsapp="5492344666777",
+                direccion_entrega="Moreno y Mitre, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="bbbb1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Combo Café",
+                        cantidad_pedida=1,
+                        precio_unitario=5200.0,
+                        requiere_cocina=False,
+                        local_id=SHOP_SHELL_ID,
+                        unidad_negocio_codigo="SHOP_SHELL",
+                    ),
+                    PedidoItemCreate(
+                        producto_id="aaaa4444-4444-4444-4444-444444444444",
+                        nombre_snapshot="Docena de Facturas",
+                        cantidad_pedida=1,
+                        precio_unitario=6200.0,
+                        requiere_cocina=False,
+                        local_id=PANADERIA_ID,
+                        unidad_negocio_codigo="PANADERIA_PASTELERIA",
+                    ),
+                    PedidoItemCreate(
+                        producto_id="cccc1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Torta Sin Stock",
+                        cantidad_pedida=1,
+                        precio_unitario=5400.0,
+                        requiere_cocina=False,
+                        local_id=PANADERIA_ID,
+                        unidad_negocio_codigo="PANADERIA_PASTELERIA",
+                    ),
+                    PedidoItemCreate(
+                        producto_id="aaaa1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Hamburguesa La Vienesa Completa",
+                        cantidad_pedida=1,
+                        precio_unitario=9500.0,
+                        requiere_cocina=True,
+                        local_id=RESTOBAR_ID,
+                        unidad_negocio_codigo="RESTOBAR",
+                    ),
+                ],
+            ),
+            now=dt,
+        )
+        # Marcar sin stock el 3er ítem (Torta)
+        order_service.adjust_order_items_for_stock(
+            pedido_comb,
+            AjusteStockRequest(
+                operador="op",
+                ajustes=[
+                    AjusteItemStockInput(
+                        item_id=pedido_comb.items[2].id,
+                        cantidad_final=0,
+                        motivo_ajuste="Sin stock",
+                    )
+                ],
+            ),
+        )
+        pedido_comb.estado = "entregado"
+
+        # Filtro por PANADERIA_ID: solo $6200 (sin imputar Restobar ni Shop Shell ni ítem sin_stock)
+        res_pan = operations_service.calculate_daily_cash_close(
+            local_id=PANADERIA_ID,
+            fecha_operativa="2026-12-03",
+        )
+        assert res_pan.total_facturacion_productos == 6200.0
+        assert res_pan.total_envios == 0.0
+        assert res_pan.total_ventas_brutas == 6200.0
+
+        # Filtro por RESTOBAR_ID: solo $9500 productos + $1500 envío = $11000 (sin imputar Shop Shell ni Panadería)
+        res_resto = operations_service.calculate_daily_cash_close(
+            local_id=RESTOBAR_ID,
+            fecha_operativa="2026-12-03",
+        )
+        assert res_resto.total_facturacion_productos == 9500.0
+        assert res_resto.total_envios == 1500.0
+        assert res_resto.total_ventas_brutas == 11000.0
+
+    # Probar persistencia de cierre con local_id="ALL" y lectura posterior desde Supabase
+    mock_client = MagicMock()
+    locales_table = MagicMock()
+    cierres_table = MagicMock()
+    pedidos_table = MagicMock()
+    items_table = MagicMock()
+
+    tables = {
+        "locales": locales_table,
+        "cierres_caja_diario": cierres_table,
+        "pedidos": pedidos_table,
+        "pedido_items": items_table,
+    }
+    mock_client.table.side_effect = lambda name: tables[name]
+
+    locales_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": RESTOBAR_ID}, {"id": PANADERIA_ID}, {"id": SHOP_SHELL_ID}]
+    )
+    pedidos_table.select.return_value.order.return_value.gte.return_value.lte.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": pedido_comb.id,
+                "numero_pedido": pedido_comb.numero_pedido,
+                "local_id": RESTOBAR_ID,
+                "cliente_nombre": pedido_comb.cliente_nombre,
+                "cliente_whatsapp": pedido_comb.cliente_whatsapp,
+                "estado": "entregado",
+                "direccion_entrega": pedido_comb.direccion_entrega,
+                "lat": pedido_comb.lat,
+                "lng": pedido_comb.lng,
+                "es_dentro_perimetro": True,
+                "subtotal": 20900.0,
+                "costo_envio": 1500.0,
+                "descuento": 0.0,
+                "total": 22400.0,
+                "metodo_pago": "efectivo",
+                "created_at": "2026-12-03T20:45:00-03:00",
+            }
+        ]
+    )
+    items_table.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[it.model_dump() for it in pedido_comb.items]
+    )
+    cierres_table.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[]
+    )
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=mock_client),
+        patch("app.services.operations_service.get_supabase_client", return_value=mock_client),
+    ):
+        cierre = operations_service.close_daily_cash(
+            operations_service.CierreCajaRequest(
+                local_id="ALL",
+                fecha_operativa="2026-12-03",
+                operador_cierre="caja_central",
+                total_efectivo_real=22000.0,
+                observaciones="Faltante $400 en cambio",
+            )
+        )
+
+    assert cierre.estado == "cerrada"
+    assert cierre.diferencia == -400.0
+    upsert_args = cierres_table.upsert.call_args
+    upserted_payload = upsert_args.args[0]
+    assert upsert_args.kwargs["on_conflict"] == "local_id,fecha_operativa"
+    assert upserted_payload["local_id"] == RESTOBAR_ID  # Resuelto desde ALL sin romper FK
+    assert upserted_payload["cantidad_entregados"] == 1
+    assert upserted_payload["total_facturacion_productos"] == 20900.0
+    assert upserted_payload["transferencias_verificadas"] == 0.0
+    assert upserted_payload["transferencias_pendientes"] == 0.0
+
+    # Consultar resumen cuando la caja ya figura cerrada en cierres_caja_diario
+    cierres_table.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "local_id": RESTOBAR_ID,
+                "fecha_operativa": "2026-12-03",
+                "estado": "cerrada",
+                "total_efectivo_real": 22000.0,
+                "observaciones": "Faltante $400 en cambio",
+            }
+        ]
+    )
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=mock_client),
+        patch("app.services.operations_service.get_supabase_client", return_value=mock_client),
+    ):
+        resumen_cerrado = operations_service.calculate_daily_cash_close(
+            local_id="ALL",
+            fecha_operativa="2026-12-03",
+        )
+    assert resumen_cerrado.estado == "cerrada"
+    assert resumen_cerrado.total_efectivo_real == 22000.0
+    assert resumen_cerrado.diferencia == -400.0
+    assert resumen_cerrado.observaciones == "Faltante $400 en cambio"
 
