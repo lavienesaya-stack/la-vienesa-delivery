@@ -137,18 +137,23 @@ ALTER TABLE public.comanda_paradas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cierres_caja_diario ENABLE ROW LEVEL SECURITY;
 
 -- Lectura pública controlada para catálogo, locales, horarios y zonas activas
+DROP POLICY IF EXISTS "Lectura publica locales activos" ON public.locales;
 CREATE POLICY "Lectura publica locales activos" ON public.locales
     FOR SELECT USING (activo = TRUE);
 
+DROP POLICY IF EXISTS "Lectura publica horarios activos" ON public.horarios_local;
 CREATE POLICY "Lectura publica horarios activos" ON public.horarios_local
     FOR SELECT USING (activo = TRUE);
 
+DROP POLICY IF EXISTS "Lectura publica categorias activas" ON public.categorias;
 CREATE POLICY "Lectura publica categorias activas" ON public.categorias
     FOR SELECT USING (activo = TRUE);
 
+DROP POLICY IF EXISTS "Lectura publica productos activos" ON public.productos;
 CREATE POLICY "Lectura publica productos activos" ON public.productos
     FOR SELECT USING (activo = TRUE);
 
+DROP POLICY IF EXISTS "Lectura publica zonas activas" ON public.zonas_entrega;
 CREATE POLICY "Lectura publica zonas activas" ON public.zonas_entrega
     FOR SELECT USING (activo = TRUE);
 

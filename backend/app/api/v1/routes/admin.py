@@ -1,5 +1,7 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.core.security import require_operator
 
 from app.schemas.admin import (
     CategoriaOut,
@@ -22,7 +24,11 @@ from app.services.admin_service import (
     update_unit_schedule,
 )
 
-router = APIRouter(prefix="/admin", tags=["Administración y Configuración"])
+router = APIRouter(
+    prefix="/admin",
+    tags=["Administración y Configuración"],
+    dependencies=[Depends(require_operator)],
+)
 
 
 @router.get("/configuracion", response_model=ConfiguracionSistemaSchema)

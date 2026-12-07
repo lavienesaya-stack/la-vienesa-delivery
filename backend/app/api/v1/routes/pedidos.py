@@ -1,5 +1,7 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.core.security import require_operator
 
 from app.schemas.geo import GeoCheckRequest, GeoCheckResponse
 from app.schemas.pedido import (
@@ -57,7 +59,7 @@ def crear_pedido(payload: PedidoCreateRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("", response_model=list[PedidoOut])
+@router.get("", response_model=list[PedidoOut], dependencies=[Depends(require_operator)])
 def listar_pedidos(
     local_id: Optional[str] = Query(default=None),
     estado: Optional[EstadoPedido] = Query(default=None),
@@ -66,7 +68,7 @@ def listar_pedidos(
     return list_memory_orders(local_id=local_id, estado=estado, fecha=fecha)
 
 
-@router.patch("/{pedido_id}/ajuste-stock", response_model=PedidoOut)
+@router.patch("/{pedido_id}/ajuste-stock", response_model=PedidoOut, dependencies=[Depends(require_operator)])
 def ajustar_pedido_por_stock(pedido_id: str, payload: AjusteStockRequest):
     pedido = get_memory_order(pedido_id)
     if not pedido:
@@ -74,7 +76,7 @@ def ajustar_pedido_por_stock(pedido_id: str, payload: AjusteStockRequest):
     return adjust_order_items_for_stock(pedido, payload)
 
 
-@router.patch("/{pedido_id}/estado", response_model=PedidoOut)
+@router.patch("/{pedido_id}/estado", response_model=PedidoOut, dependencies=[Depends(require_operator)])
 def actualizar_estado_pedido(
     pedido_id: str,
     payload: PedidoEstadoUpdateRequest,
@@ -90,7 +92,7 @@ def actualizar_estado_pedido(
     )
 
 
-@router.patch("/{pedido_id}/comprobante", response_model=PedidoOut)
+@router.patch("/{pedido_id}/comprobante", response_model=PedidoOut, dependencies=[Depends(require_operator)])
 def actualizar_comprobante_pedido(pedido_id: str, payload: ComprobanteUpdateRequest):
     pedido = get_memory_order(pedido_id)
     if not pedido:

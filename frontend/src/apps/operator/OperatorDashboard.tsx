@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Bike,
   Calculator,
   CheckCircle2,
   ClipboardList,
+  LogOut,
   Monitor,
   PackageCheck,
   Settings,
   ShieldAlert,
+  UserCheck,
 } from "lucide-react";
-import { api, formatARS } from "../../lib/api";
+import {
+  AUTH_ERROR_EVENT,
+  api,
+  formatARS,
+  isAuthError,
+} from "../../lib/api";
+import { supabase } from "../../lib/supabaseClient";
 import type { EstadoPedido, Local, Pedido } from "../../types/domain";
 import { OrdersBoard } from "./OrdersBoard";
 import { MotoDispatchPanel } from "./MotoDispatchPanel";
@@ -20,13 +29,58 @@ type Tab = "pedidos" | "moto" | "caja" | "config";
 
 const DEFAULT_ORIGIN_LOCAL_ID = "11111111-1111-1111-1111-111111111111";
 
-export function OperatorDashboard() {
+interface OperatorDashboardProps {
+  userEmail?: string | null;
+  onSignOut?: () => Promise<void> | void;
+  onAuthError?: (status: number, message: string) => void;
+}
+
+export function OperatorDashboard({
+  userEmail,
+  onSignOut,
+  onAuthError,
+}: OperatorDashboardProps) {
   const [locales, setLocales] = useState<Local[]>([]);
   const [selectedLocalId, setSelectedLocalId] = useState<string>("ALL");
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loadingPedidos, setLoadingPedidos] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [tab, setTab] = useState<Tab>("pedidos");
+  const [signingOut, setSigningOut] = useState(false);
+  const [authAlert, setAuthAlert] = useState<{
+    status: number;
+    message: string;
+  } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const operatorIdentity = userEmail || "operador_pc";
+
+  const handleSignOut = useCallback(async () => {
+    setSigningOut(true);
+    try {
+      if (onSignOut) {
+        await onSignOut();
+      } else if (supabase) {
+        await supabase.auth.signOut();
+      }
+    } finally {
+      setSigningOut(false);
+    }
+  }, [onSignOut]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<{ status: number; message: string }>;
+      if (!custom.detail) return;
+      const { status, message } = custom.detail;
+      setAuthAlert({ status, message });
+      if (status === 401 && onAuthError) {
+        onAuthError(status, message);
+      }
+    };
+    window.addEventListener(AUTH_ERROR_EVENT, handler);
+    return () => window.removeEventListener(AUTH_ERROR_EVENT, handler);
+  }, [onAuthError]);
 
   useEffect(() => {
     api
@@ -41,9 +95,21 @@ export function OperatorDashboard() {
 
   const fetchPedidos = useCallback(async () => {
     setLoadingPedidos(true);
+    setLoadError(null);
     try {
       const data = await api.listarPedidos(selectedLocalId);
       setPedidos(data);
+      setAuthAlert(null);
+    } catch (err) {
+      if (isAuthError(err)) {
+        setAuthAlert({ status: err.status, message: err.message });
+      } else {
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "No se pudieron cargar los pedidos del turno"
+        );
+      }
     } finally {
       setLoadingPedidos(false);
     }
@@ -118,7 +184,11 @@ export function OperatorDashboard() {
     pedidoId: string,
     ajustes: Array<{ item_id: string; cantidad_final: number; motivo_ajuste: string }>
   ): Promise<Pedido> => {
-    const updated = await api.ajustarPedidoStock(pedidoId, "operador_pc", ajustes);
+    const updated = await api.ajustarPedidoStock(
+      pedidoId,
+      operatorIdentity,
+      ajustes
+    );
     setPedidos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     return updated;
   };
@@ -131,7 +201,7 @@ export function OperatorDashboard() {
     const updated = await api.actualizarEstadoPedido(pedidoId, {
       estado,
       demora_estimada_min: demoraEstimadaMin,
-      operador: "operador_pc",
+      operador: operatorIdentity,
     });
     setPedidos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
   };
@@ -144,7 +214,7 @@ export function OperatorDashboard() {
     const updated = await api.actualizarComprobante(pedidoId, {
       comprobante_verificado: comprobanteVerificado,
       comprobante_nota: comprobanteNota,
-      operador: "operador_pc",
+      operador: operatorIdentity,
     });
     setPedidos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
   };
@@ -200,6 +270,25 @@ export function OperatorDashboard() {
                 </option>
               ))}
             </select>
+
+            <div className="flex items-center gap-2 rounded-xl border border-stone-800 bg-stone-900 px-3 py-1.5">
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span
+                title={userEmail || "Operador autenticado"}
+                className="max-w-[200px] truncate text-xs font-semibold text-stone-200"
+              >
+                {userEmail || "Operador"}
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="ml-1 inline-flex items-center gap-1 rounded-lg bg-stone-800 px-2.5 py-1 text-[11px] font-bold text-stone-200 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+              >
+                <LogOut className="h-3 w-3" />
+                {signingOut ? "Saliendo..." : "Cerrar sesión"}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -329,6 +418,37 @@ export function OperatorDashboard() {
         </div>
       </header>
 
+      {authAlert && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900 shadow-sm print:hidden"
+        >
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" />
+            <span>
+              <strong>Error de autorización ({authAlert.status}):</strong>{" "}
+              {authAlert.message}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-red-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-800 disabled:opacity-50"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Re-autenticar
+          </button>
+        </div>
+      )}
+
+      {loadError && !authAlert && (
+        <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950 print:hidden">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>{loadError}</span>
+        </div>
+      )}
+
       {/* Módulos operativos */}
       {tab === "pedidos" && (
         <OrdersBoard
@@ -353,6 +473,7 @@ export function OperatorDashboard() {
         <DailyCashClosePanel
           localId={effectiveLocalId}
           pedidos={pedidos}
+          operatorEmail={userEmail}
           onUpdateComprobante={handleUpdateComprobante}
         />
       )}

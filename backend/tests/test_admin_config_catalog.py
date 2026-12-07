@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.security import OperatorPrincipal, require_operator
 from app.main import app
 from app.schemas.admin import (
     ConfiguracionSistemaSchema,
@@ -23,11 +24,19 @@ ARG_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
 
 @pytest.fixture(autouse=True)
 def _reset_state():
+    app.dependency_overrides[require_operator] = lambda: OperatorPrincipal(
+        user_id="test-operator-id",
+        email="operador.test@lavienesaya.com.ar",
+        role="admin",
+    )
     admin_service.reset_admin_memory_state()
     order_service._MEMORY_ORDERS.clear()
-    yield
-    admin_service.reset_admin_memory_state()
-    order_service._MEMORY_ORDERS.clear()
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(require_operator, None)
+        admin_service.reset_admin_memory_state()
+        order_service._MEMORY_ORDERS.clear()
 
 
 def _make_fixed_dt_cls(fixed_dt: datetime):

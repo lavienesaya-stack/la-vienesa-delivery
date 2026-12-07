@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
-import { api, formatARS } from "../../lib/api";
+import { api, formatARS, isAuthError } from "../../lib/api";
 import type { CierreCaja, Pedido } from "../../types/domain";
 import {
   ESTADO_PEDIDO_META,
@@ -21,6 +21,7 @@ import {
 interface Props {
   localId: string;
   pedidos: Pedido[];
+  operatorEmail?: string | null;
   onUpdateComprobante: (
     pedidoId: string,
     comprobanteVerificado: boolean,
@@ -78,6 +79,7 @@ function generateLocalCsv(resumen: CierreCaja, orders: Pedido[]): string {
 export function DailyCashClosePanel({
   localId,
   pedidos,
+  operatorEmail,
   onUpdateComprobante,
 }: Props) {
   const today = useMemo(() => getArgentinaDateYYYYMMDD(), []);
@@ -103,7 +105,11 @@ export function DailyCashClosePanel({
       if (data.observaciones) setObservaciones(data.observaciones);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "No se pudo cargar el resumen de caja"
+        isAuthError(err)
+          ? `Acceso denegado (${err.status}): ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : "No se pudo cargar el resumen de caja"
       );
     } finally {
       setLoading(false);
@@ -176,14 +182,18 @@ export function DailyCashClosePanel({
       const closed = await api.cerrarCaja({
         local_id: localId,
         fecha_operativa: fechaOperativa,
-        operador_cierre: "operador_pc",
+        operador_cierre: operatorEmail || "operador_pc",
         total_efectivo_real: Number(efectivoReal) || 0,
         observaciones,
       });
       setResumen(closed);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "No se pudo confirmar el cierre de turno"
+        isAuthError(err)
+          ? `Acceso denegado (${err.status}): ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : "No se pudo confirmar el cierre de turno"
       );
     } finally {
       setSaving(false);
@@ -192,25 +202,26 @@ export function DailyCashClosePanel({
 
   const handleExportCsv = async () => {
     setExporting(true);
-    const csvUrl = api.exportarCajaCsvUrl(localId, fechaOperativa);
+    setErrorMsg(null);
     const filename = `lavienesaya_caja_${fechaOperativa}.csv`;
 
     try {
-      const resp = await fetch(csvUrl);
-      if (resp.ok) {
-        const blob = await resp.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = objectUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(objectUrl);
+      const blob = await api.descargarCajaCsv(localId, fechaOperativa);
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      if (isAuthError(err)) {
+        setErrorMsg(
+          `No autorizado para exportar CSV (${err.status}): ${err.message}`
+        );
         return;
       }
-      throw new Error("CSV endpoint fallback");
-    } catch {
       if (resumen) {
         const csvContent = `\uFEFF${generateLocalCsv(resumen, pedidosDelDia)}`;
         const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -222,6 +233,10 @@ export function DailyCashClosePanel({
         a.click();
         a.remove();
         URL.revokeObjectURL(objectUrl);
+      } else {
+        setErrorMsg(
+          err instanceof Error ? err.message : "No se pudo exportar el CSV de caja"
+        );
       }
     } finally {
       setExporting(false);

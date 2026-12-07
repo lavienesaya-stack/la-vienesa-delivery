@@ -2,14 +2,29 @@ from datetime import datetime
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.core.security import OperatorPrincipal, require_operator
 from app.main import app
 from app.services.catalog_service import PANADERIA_ID, RESTOBAR_ID, SHOP_SHELL_ID
 
 client = TestClient(app)
 ARG_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
+
+
+@pytest.fixture(autouse=True)
+def _override_operator_auth():
+    app.dependency_overrides[require_operator] = lambda: OperatorPrincipal(
+        user_id="test-operator-id",
+        email="operador.test@lavienesaya.com.ar",
+        role="admin",
+    )
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(require_operator, None)
 
 
 def test_health_endpoint():

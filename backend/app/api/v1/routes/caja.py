@@ -2,10 +2,11 @@ from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
 from app.core.config import settings
+from app.core.security import require_operator
 from app.schemas.operaciones import CierreCajaOut, CierreCajaRequest
 from app.services.operations_service import (
     calculate_daily_cash_close,
@@ -13,7 +14,11 @@ from app.services.operations_service import (
     export_daily_cash_csv,
 )
 
-router = APIRouter(prefix="/caja", tags=["Cierre de Caja Diario"])
+router = APIRouter(
+    prefix="/caja",
+    tags=["Cierre de Caja Diario"],
+    dependencies=[Depends(require_operator)],
+)
 ARG_TZ = ZoneInfo(settings.TIMEZONE)
 
 

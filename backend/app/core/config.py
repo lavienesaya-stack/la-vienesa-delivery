@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = ""
     SUPABASE_ANON_KEY: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_JWT_SECRET: str = ""
+
+    # Autorización de operadores del Centro de Operaciones
+    OPERATOR_ALLOWED_ROLES: str = "admin,operador,supervisor"
+    OPERATOR_ALLOWED_EMAILS: str = ""
 
     # Reglas de negocio Saladillo
     RESTOBAR_KITCHEN_CUTOFF: str = "23:00"
@@ -45,6 +50,22 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def operator_allowed_roles_set(self) -> set[str]:
+        return {
+            role.strip().lower()
+            for role in self.OPERATOR_ALLOWED_ROLES.split(",")
+            if role.strip()
+        }
+
+    @property
+    def operator_allowed_emails_set(self) -> set[str]:
+        return {
+            email.strip().lower()
+            for email in self.OPERATOR_ALLOWED_EMAILS.split(",")
+            if email.strip()
+        }
 
 
 settings = Settings()

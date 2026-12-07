@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -754,6 +755,19 @@ export function CustomerApp() {
           />
         </div>
       )}
+
+      {/* Footer discreto de la tienda móvil */}
+      <footer className="mt-8 border-t border-stone-200 pt-4 text-center">
+        <p className="text-[11px] text-stone-400">
+          La Vienesa YA! • Saladillo, Buenos Aires
+        </p>
+        <Link
+          to="/operaciones"
+          className="mt-1 inline-block text-[11px] font-medium text-stone-400 underline-offset-2 transition hover:text-stone-600 hover:underline"
+        >
+          Acceso Operadores
+        </Link>
+      </footer>
 
       {/* Barra flotante móvil del Carrito Unificado */}
       {totalItemsCount > 0 && view === "catalog" && (

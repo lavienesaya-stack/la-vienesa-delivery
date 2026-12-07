@@ -1,3 +1,4 @@
+import { getSupabaseAccessToken } from "./supabaseClient";
 import type {
   CategoriaAdmin,
   CierreCaja,
@@ -23,28 +24,57 @@ const API_BASE =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.PROD ? "/api/v1" : "http://localhost:8000/api/v1");
 
-class ApiError extends Error {
+export const AUTH_ERROR_EVENT = "lavienesa:auth-error";
+
+export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
     super(message);
+    this.name = "ApiError";
     this.status = status;
   }
 }
 
+export function isAuthError(err: unknown): err is ApiError {
+  return err instanceof ApiError && (err.status === 401 || err.status === 403);
+}
+
+function notifyAuthError(status: number, message: string): void {
+  if (typeof window !== "undefined" && (status === 401 || status === 403)) {
+    window.dispatchEvent(
+      new CustomEvent(AUTH_ERROR_EVENT, { detail: { status, message } })
+    );
+  }
+}
+
+async function parseErrorResponse(res: Response): Promise<ApiError> {
+  const err = await res.json().catch(() => ({ detail: res.statusText }));
+  let detailText =
+    typeof err.detail === "string"
+      ? err.detail
+      : Array.isArray(err.detail)
+        ? err.detail
+            .map((d: { msg?: string }) => d.msg || "Error de validación")
+            .join(", ")
+        : "Error de comunicación con la API";
+
+  if (res.status === 401 && (!detailText || detailText === "Unauthorized")) {
+    detailText = "Sesión expirada o no autenticada. Volvé a iniciar sesión.";
+  } else if (res.status === 403 && (!detailText || detailText === "Forbidden")) {
+    detailText = "Tu cuenta no tiene permisos de operador para esta acción.";
+  }
+
+  notifyAuthError(res.status, detailText);
+  return new ApiError(detailText, res.status);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
     ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    const detailText =
-      typeof err.detail === "string"
-        ? err.detail
-        : Array.isArray(err.detail)
-          ? err.detail.map((d: { msg?: string }) => d.msg || "Error de validación").join(", ")
-          : "Error de comunicación con la API";
-    throw new ApiError(detailText, res.status);
+    throw await parseErrorResponse(res);
   }
   if (res.status === 204) {
     return undefined as T;
@@ -54,6 +84,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     return undefined as T;
   }
   return JSON.parse(text) as T;
+}
+
+async function authHeaders(extra?: HeadersInit): Promise<HeadersInit> {
+  const token = await getSupabaseAccessToken();
+  const base: Record<string, string> = {};
+  if (extra) {
+    new Headers(extra).forEach((value, key) => {
+      base[key] = value;
+    });
+  }
+  if (token) {
+    base["Authorization"] = `Bearer ${token}`;
+  }
+  return base;
+}
+
+async function authRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = await authHeaders(init?.headers);
+  return request<T>(path, { ...init, headers });
 }
 
 const SALADILLO_FALLBACK_GEO = {
@@ -331,7 +380,7 @@ export const api = {
     }),
 
   listarPedidos: (localId?: string) =>
-    request<Pedido[]>(
+    authRequest<Pedido[]>(
       localId && localId !== "ALL"
         ? `/pedidos?local_id=${encodeURIComponent(localId)}`
         : "/pedidos"
@@ -345,7 +394,7 @@ export const api = {
       operador?: string;
     }
   ) =>
-    request<Pedido>(`/pedidos/${encodeURIComponent(pedidoId)}/estado`, {
+    authRequest<Pedido>(`/pedidos/${encodeURIComponent(pedidoId)}/estado`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
@@ -358,7 +407,7 @@ export const api = {
       operador?: string;
     }
   ) =>
-    request<Pedido>(`/pedidos/${encodeURIComponent(pedidoId)}/comprobante`, {
+    authRequest<Pedido>(`/pedidos/${encodeURIComponent(pedidoId)}/comprobante`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
@@ -368,7 +417,7 @@ export const api = {
     operador: string,
     ajustes: Array<{ item_id: string; cantidad_final: number; motivo_ajuste: string }>
   ) =>
-    request<Pedido>(`/pedidos/${encodeURIComponent(pedidoId)}/ajuste-stock`, {
+    authRequest<Pedido>(`/pedidos/${encodeURIComponent(pedidoId)}/ajuste-stock`, {
       method: "PATCH",
       body: JSON.stringify({ operador, ajustes }),
     }),
@@ -379,13 +428,13 @@ export const api = {
     moto_patente: string;
     pedido_ids: string[];
   }) =>
-    request<ComandaRuta>("/rutas", {
+    authRequest<ComandaRuta>("/rutas", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
   resumenCaja: (localId: string, fechaOperativa: string) =>
-    request<CierreCaja>(
+    authRequest<CierreCaja>(
       `/caja/resumen?local_id=${encodeURIComponent(localId)}&fecha_operativa=${encodeURIComponent(
         fechaOperativa
       )}`
@@ -398,62 +447,75 @@ export const api = {
     total_efectivo_real: number;
     observaciones: string;
   }) =>
-    request<CierreCaja>("/caja/cerrar", {
+    authRequest<CierreCaja>("/caja/cerrar", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  exportarCajaCsvUrl: (localId: string, fechaOperativa: string) =>
-    `${API_BASE}/caja/exportar-csv?local_id=${encodeURIComponent(
+  descargarCajaCsv: async (
+    localId: string,
+    fechaOperativa: string
+  ): Promise<Blob> => {
+    const headers = await authHeaders();
+    const url = `${API_BASE}/caja/exportar-csv?local_id=${encodeURIComponent(
       localId
-    )}&fecha_operativa=${encodeURIComponent(fechaOperativa)}`,
+    )}&fecha_operativa=${encodeURIComponent(fechaOperativa)}`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
+    }
+    return res.blob();
+  },
 
   // --- Administración: Configuración, Horarios y Catálogo ---
   obtenerConfiguracionSistema: () =>
-    request<ConfiguracionSistema>("/admin/configuracion"),
+    authRequest<ConfiguracionSistema>("/admin/configuracion"),
 
   guardarConfiguracionSistema: (payload: ConfiguracionSistemaUpdatePayload) =>
-    request<ConfiguracionSistema>("/admin/configuracion", {
+    authRequest<ConfiguracionSistema>("/admin/configuracion", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
 
   listarHorariosAdmin: () =>
-    request<HorarioUnidadAdmin[]>("/admin/horarios"),
+    authRequest<HorarioUnidadAdmin[]>("/admin/horarios"),
 
   guardarHorarioAdmin: (
     localId: string,
     payload: HorarioUnidadAdminUpdatePayload
   ) =>
-    request<HorarioUnidadAdmin>(`/admin/horarios/${encodeURIComponent(localId)}`, {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    }),
+    authRequest<HorarioUnidadAdmin>(
+      `/admin/horarios/${encodeURIComponent(localId)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }
+    ),
 
   listarCategoriasAdmin: () =>
-    request<CategoriaAdmin[]>("/admin/categorias"),
+    authRequest<CategoriaAdmin[]>("/admin/categorias"),
 
   listarProductosAdmin: (localId?: string) =>
-    request<Producto[]>(
+    authRequest<Producto[]>(
       localId
         ? `/admin/productos?local_id=${encodeURIComponent(localId)}`
         : "/admin/productos"
     ),
 
   crearProductoAdmin: (payload: ProductoAdminCreatePayload) =>
-    request<Producto>("/admin/productos", {
+    authRequest<Producto>("/admin/productos", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
   actualizarProductoAdmin: (id: string, payload: ProductoAdminUpdatePayload) =>
-    request<Producto>(`/admin/productos/${encodeURIComponent(id)}`, {
+    authRequest<Producto>(`/admin/productos/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
 
   eliminarProductoAdmin: (id: string) =>
-    request<{ ok?: boolean; id?: string; detail?: string } | void>(
+    authRequest<{ ok?: boolean; id?: string; detail?: string } | void>(
       `/admin/productos/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
