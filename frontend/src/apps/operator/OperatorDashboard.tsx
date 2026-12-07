@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BellRing,
   Bike,
   Calculator,
   CheckCircle2,
@@ -11,6 +12,8 @@ import {
   Settings,
   ShieldAlert,
   UserCheck,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   AUTH_ERROR_EVENT,
@@ -29,6 +32,43 @@ type Tab = "pedidos" | "moto" | "caja" | "config";
 
 const DEFAULT_ORIGIN_LOCAL_ID = "11111111-1111-1111-1111-111111111111";
 
+function playNewOrderChime(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const playTone = (freq: number, start: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration);
+    };
+
+    playTone(880, now, 0.18);
+    playTone(1174.66, now + 0.19, 0.28);
+
+    window.setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 700);
+  } catch {
+    // El navegador puede bloquear audio hasta la primera interacción del usuario
+  }
+}
+
 interface OperatorDashboardProps {
   userEmail?: string | null;
   onSignOut?: () => Promise<void> | void;
@@ -45,6 +85,12 @@ export function OperatorDashboard({
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [loadingPedidos, setLoadingPedidos] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [newOrderAlert, setNewOrderAlert] = useState<{
+    count: number;
+    numbers: number[];
+  } | null>(null);
+  const knownOrderIdsRef = useRef<Set<string> | null>(null);
   const [tab, setTab] = useState<Tab>("pedidos");
   const [signingOut, setSigningOut] = useState(false);
   const [authAlert, setAuthAlert] = useState<{
@@ -100,6 +146,32 @@ export function OperatorDashboard({
       const data = await api.listarPedidos(selectedLocalId);
       setPedidos(data);
       setAuthAlert(null);
+
+      const incomingIds = new Set(data.map((p) => p.id));
+      if (knownOrderIdsRef.current === null) {
+        knownOrderIdsRef.current = incomingIds;
+      } else {
+        const previousIds = knownOrderIdsRef.current;
+        const newlyArrived = data.filter(
+          (p) =>
+            !previousIds.has(p.id) &&
+            p.estado !== "entregado" &&
+            p.estado !== "cancelado"
+        );
+        knownOrderIdsRef.current = incomingIds;
+        if (newlyArrived.length > 0) {
+          setNewOrderAlert((prev) => ({
+            count: (prev?.count || 0) + newlyArrived.length,
+            numbers: [
+              ...newlyArrived.map((p) => p.numero_pedido),
+              ...(prev?.numbers || []),
+            ].slice(0, 5),
+          }));
+          if (soundEnabled) {
+            playNewOrderChime();
+          }
+        }
+      }
     } catch (err) {
       if (isAuthError(err)) {
         setAuthAlert({ status: err.status, message: err.message });
@@ -113,18 +185,20 @@ export function OperatorDashboard({
     } finally {
       setLoadingPedidos(false);
     }
-  }, [selectedLocalId]);
+  }, [selectedLocalId, soundEnabled]);
 
   useEffect(() => {
+    knownOrderIdsRef.current = null;
+    setNewOrderAlert(null);
     fetchPedidos();
-  }, [fetchPedidos]);
+  }, [selectedLocalId]);
 
-  // Polling ágil para Centro de Operaciones en PC Windows
+  // Polling ágil cada 10s para Centro de Operaciones en PC Windows
   useEffect(() => {
     if (!autoRefresh) return;
     const intervalId = window.setInterval(() => {
       fetchPedidos();
-    }, 20_000);
+    }, 10_000);
     return () => window.clearInterval(intervalId);
   }, [autoRefresh, fetchPedidos]);
 
@@ -254,8 +328,34 @@ export function OperatorDashboard({
                 onChange={(e) => setAutoRefresh(e.target.checked)}
                 className="accent-amber-500"
               />
-              Auto-actualizar (20s)
+              Auto-actualizar (10s)
             </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                if (next) playNewOrderChime();
+              }}
+              title={
+                soundEnabled
+                  ? "Sonido activado para nuevos pedidos (clic para silenciar)"
+                  : "Sonido silenciado (clic para activar y probar)"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                soundEnabled
+                  ? "border-amber-500/40 bg-stone-900 text-amber-300 hover:bg-stone-800"
+                  : "border-stone-800 bg-stone-900 text-stone-500 hover:text-stone-300"
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+              {soundEnabled ? "Sonido ON" : "Sonido OFF"}
+            </button>
 
             <select
               value={selectedLocalId}
@@ -295,17 +395,40 @@ export function OperatorDashboard({
         {/* Métricas rápidas del turno + Navegación de 4 módulos */}
         <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:col-span-5">
-            <div className="rounded-xl border border-stone-800 bg-stone-900/90 px-3.5 py-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-stone-400">
+            <button
+              type="button"
+              onClick={() => {
+                setTab("pedidos");
+                setNewOrderAlert(null);
+              }}
+              className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                newOrderAlert
+                  ? "animate-pulse border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/70"
+                  : "border-stone-800 bg-stone-900/90 hover:border-stone-700"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-semibold text-stone-300">
                   Pedidos activos
                 </span>
-                <ClipboardList className="h-3.5 w-3.5 text-amber-400" />
+                {newOrderAlert ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-stone-950">
+                    <BellRing className="h-2.5 w-2.5" />
+                    +{newOrderAlert.count} NUEVO
+                  </span>
+                ) : (
+                  <ClipboardList className="h-3.5 w-3.5 text-amber-400" />
+                )}
               </div>
               <p className="mt-1 font-mono text-2xl font-black text-white">
                 {metricasTurno.activos}
               </p>
-            </div>
+              {newOrderAlert && (
+                <p className="mt-0.5 truncate text-[10px] font-bold text-amber-300">
+                  Pedido #{newOrderAlert.numbers.join(", #")} • Clic para ver
+                </p>
+              )}
+            </button>
 
             <div
               className={`rounded-xl border px-3.5 py-2.5 ${
