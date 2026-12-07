@@ -422,11 +422,11 @@ export function WhatsAppCheckout({
         {/* Confirmación + Botón directo a WhatsApp del Centro de Operaciones */}
         {pedidoConfirmado ? (
           <div className="animate-slide-up space-y-2.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-3.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-extrabold uppercase tracking-wide text-emerald-900">
                 Pedido #{pedidoConfirmado.numero_pedido} registrado
               </p>
-              <span className="rounded-full bg-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-900">
+              <span className="inline-flex items-center justify-center rounded-full bg-emerald-200 px-3 py-1 text-center text-[10px] font-bold leading-none text-emerald-900">
                 Listo para comprobante
               </span>
             </div>
@@ -443,10 +443,10 @@ export function WhatsAppCheckout({
               href={waUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow transition hover:bg-emerald-700 active:scale-[0.99]"
+              className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-4 text-sm font-extrabold text-white shadow transition hover:bg-emerald-700 active:scale-[0.99]"
             >
-              <MessageCircle className="h-4 w-4" />
-              Enviar comprobante por WhatsApp (Operaciones)
+              <MessageCircle className="h-6 w-6 shrink-0" />
+              <span>Enviar comprobante por WhatsApp</span>
             </a>
           </div>
         ) : (
