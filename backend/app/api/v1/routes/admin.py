@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
 from app.core.security import require_operator
 
@@ -22,6 +22,7 @@ from app.services.admin_service import (
     update_product_admin,
     update_system_config,
     update_unit_schedule,
+    upload_product_image,
 )
 
 router = APIRouter(
@@ -64,6 +65,22 @@ def listar_categorias_admin():
 @router.get("/productos", response_model=list[ProductoSchema])
 def listar_productos_admin(local_id: Optional[str] = Query(default=None)):
     return list_products_admin(local_id=local_id)
+
+
+@router.post("/productos/upload-imagen")
+async def subir_imagen_producto(file: UploadFile = File(...)):
+    content = await file.read()
+    try:
+        url = upload_product_image(
+            filename=file.filename or "producto.jpg",
+            content=content,
+            content_type=file.content_type or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"imagen_url": url}
 
 
 @router.post("/productos", response_model=ProductoSchema, status_code=201)

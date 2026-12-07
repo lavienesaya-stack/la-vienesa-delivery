@@ -615,6 +615,7 @@ def _row_to_producto_schema(
         requiere_cocina=bool(row.get("requiere_cocina", False)),
         activo=bool(row.get("activo", True)),
         disponible_ahora=True,
+        imagen_url=str(row.get("imagen_url") or ""),
     )
 
 

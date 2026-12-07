@@ -502,6 +502,21 @@ export const api = {
         : "/admin/productos"
     ),
 
+  subirImagenProductoAdmin: async (file: File): Promise<{ imagen_url: string }> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const headers = await authHeaders();
+    const res = await fetch(`${API_BASE}/admin/productos/upload-imagen`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
+    }
+    return res.json() as Promise<{ imagen_url: string }>;
+  },
+
   crearProductoAdmin: (payload: ProductoAdminCreatePayload) =>
     authRequest<Producto>("/admin/productos", {
       method: "POST",

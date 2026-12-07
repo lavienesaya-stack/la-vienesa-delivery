@@ -54,6 +54,7 @@ export interface Producto {
   requiere_cocina: boolean;
   activo: boolean;
   disponible_ahora: boolean;
+  imagen_url?: string;
   local_id?: string;
   local_codigo?: UnidadNegocioCodigo | string;
   local_nombre?: string;
@@ -119,6 +120,7 @@ export interface ProductoAdminCreatePayload {
   precio_base: number;
   requiere_cocina: boolean;
   activo?: boolean;
+  imagen_url?: string;
 }
 
 export interface ProductoAdminUpdatePayload {
@@ -130,6 +132,7 @@ export interface ProductoAdminUpdatePayload {
   precio_base?: number;
   requiere_cocina?: boolean;
   activo?: boolean;
+  imagen_url?: string;
 }
 
 export interface UnidadNegocioCatalogo {

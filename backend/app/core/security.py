@@ -149,17 +149,13 @@ def verify_supabase_token(token: str) -> dict[str, Any]:
     if sb_client is not None:
         try:
             auth_resp = sb_client.auth.get_user(clean_token)
+            user_obj = getattr(auth_resp, "user", None)
+            if user_obj is None and isinstance(auth_resp, dict):
+                user_obj = auth_resp.get("user") or (auth_resp if auth_resp.get("id") else None)
+            if user_obj is not None:
+                return _user_object_to_claims(user_obj)
         except Exception as exc:
-            logger.warning("Fallo validación con supabase_client.auth.get_user: %s", exc)
-            raise _unauthorized("Token inválido o expirado") from exc
-
-        user_obj = getattr(auth_resp, "user", None)
-        if user_obj is None and isinstance(auth_resp, dict):
-            user_obj = auth_resp.get("user") or (auth_resp if auth_resp.get("id") else None)
-        if user_obj is None:
-            raise _unauthorized("Token inválido o expirado")
-
-        return _user_object_to_claims(user_obj)
+            logger.warning("Fallo validación con supabase_client.auth.get_user, probando Auth API: %s", exc)
 
     return _verify_token_via_supabase_api(clean_token)
 

@@ -412,3 +412,128 @@ def test_admin_supabase_persistence_for_config_schedules_and_products():
     deleted = admin_service.delete_product_admin(created.id, supabase_client=mock_client)
     assert deleted is True
     mock_tables["productos"].delete.assert_called_once()
+
+
+def test_admin_productos_imagen_url_y_reflejo_en_catalogo():
+    with (
+        patch("app.services.admin_service.get_supabase_client", return_value=None),
+        patch("app.api.v1.routes.catalogo.get_supabase_client", return_value=None),
+    ):
+        url_inicial = "https://cdn.example.com/productos/medialuna-v1.jpg"
+        resp_create = client.post(
+            "/api/v1/admin/productos",
+            json={
+                "sku": "PAN-MED-IMG",
+                "nombre": "Medialuna con Foto",
+                "descripcion": "Recién horneada",
+                "categoria_id": "cat-panaderia",
+                "local_id": PANADERIA_ID,
+                "precio_base": 1200.0,
+                "requiere_cocina": False,
+                "activo": True,
+                "imagen_url": url_inicial,
+            },
+        )
+        assert resp_create.status_code == 201
+        created = resp_create.json()
+        prod_id = created["id"]
+        assert created["imagen_url"] == url_inicial
+
+        resp_cli_1 = client.get("/api/v1/catalogo/productos?local_codigo=PANADERIA_PASTELERIA")
+        assert resp_cli_1.status_code == 200
+        match_1 = [p for p in resp_cli_1.json() if p["id"] == prod_id]
+        assert len(match_1) == 1
+        assert match_1[0]["imagen_url"] == url_inicial
+
+        url_actualizada = "https://cdn.example.com/productos/medialuna-v2.webp"
+        resp_patch = client.patch(
+            f"/api/v1/admin/productos/{prod_id}",
+            json={"imagen_url": url_actualizada},
+        )
+        assert resp_patch.status_code == 200
+        assert resp_patch.json()["imagen_url"] == url_actualizada
+
+        resp_cli_2 = client.get("/api/v1/catalogo/productos?local_codigo=PANADERIA_PASTELERIA")
+        assert resp_cli_2.status_code == 200
+        match_2 = [p for p in resp_cli_2.json() if p["id"] == prod_id]
+        assert len(match_2) == 1
+        assert match_2[0]["imagen_url"] == url_actualizada
+
+
+def test_admin_upload_imagen_supabase_y_validaciones():
+    fake_png = b"\x89PNG\r\n\x1a\n" + b"0" * 128
+
+    # 1. Mock Supabase Storage retornando string URL
+    mock_bucket_str = MagicMock()
+    mock_bucket_str.get_public_url.return_value = (
+        "https://supa.example.co/storage/v1/object/public/productos-fotos/productos/foto1.png"
+    )
+    mock_supa_str = MagicMock()
+    mock_supa_str.storage.from_.return_value = mock_bucket_str
+
+    with patch("app.services.admin_service.get_supabase_client", return_value=mock_supa_str):
+        resp = client.post(
+            "/api/v1/admin/productos/upload-imagen",
+            files={"file": ("cafe.png", fake_png, "image/png")},
+        )
+        assert resp.status_code == 200
+        assert (
+            resp.json()["imagen_url"]
+            == "https://supa.example.co/storage/v1/object/public/productos-fotos/productos/foto1.png"
+        )
+        mock_supa_str.storage.from_.assert_called_with("productos-fotos")
+        upload_call = mock_bucket_str.upload.call_args
+        assert upload_call is not None
+        assert upload_call.args[0].startswith("productos/")
+        assert upload_call.args[0].endswith(".png")
+        assert upload_call.args[1] == fake_png
+        assert upload_call.args[2] == {"content-type": "image/png", "upsert": "true"}
+
+    # 2. Mock Supabase Storage retornando dict con publicUrl
+    mock_bucket_dict = MagicMock()
+    mock_bucket_dict.get_public_url.return_value = {
+        "publicUrl": "https://supa.example.co/storage/v1/object/public/productos-fotos/productos/foto2.webp"
+    }
+    mock_supa_dict = MagicMock()
+    mock_supa_dict.storage.from_.return_value = mock_bucket_dict
+
+    with patch("app.services.admin_service.get_supabase_client", return_value=mock_supa_dict):
+        resp_dict = client.post(
+            "/api/v1/admin/productos/upload-imagen",
+            files={"file": ("burger.webp", fake_png, "image/webp")},
+        )
+        assert resp_dict.status_code == 200
+        assert (
+            resp_dict.json()["imagen_url"]
+            == "https://supa.example.co/storage/v1/object/public/productos-fotos/productos/foto2.webp"
+        )
+
+        # 3. Validación de tipo inválido -> 400
+        resp_bad_type = client.post(
+            "/api/v1/admin/productos/upload-imagen",
+            files={"file": ("menu.pdf", b"%PDF-1.4", "application/pdf")},
+        )
+        assert resp_bad_type.status_code == 400
+
+        # 4. Validación de tamaño > 3.5 MB -> 400
+        oversized = b"x" * (int(3.5 * 1024 * 1024) + 1)
+        resp_big = client.post(
+            "/api/v1/admin/productos/upload-imagen",
+            files={"file": ("grande.jpg", oversized, "image/jpeg")},
+        )
+        assert resp_big.status_code == 400
+
+    # 5. Modo offline sin Supabase -> Data URL base64 para <= 512 KB y 400 si supera 512 KB
+    with patch("app.services.admin_service.get_supabase_client", return_value=None):
+        resp_offline = client.post(
+            "/api/v1/admin/productos/upload-imagen",
+            files={"file": ("local.png", fake_png, "image/png")},
+        )
+        assert resp_offline.status_code == 200
+        assert resp_offline.json()["imagen_url"].startswith("data:image/png;base64,")
+
+        resp_offline_big = client.post(
+            "/api/v1/admin/productos/upload-imagen",
+            files={"file": ("local_big.jpg", b"x" * (512 * 1024 + 1), "image/jpeg")},
+        )
+        assert resp_offline_big.status_code == 400

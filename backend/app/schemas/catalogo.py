@@ -51,3 +51,4 @@ class ProductoSchema(BaseModel):
     requiere_cocina: bool = False
     activo: bool = True
     disponible_ahora: bool = True
+    imagen_url: str = ""

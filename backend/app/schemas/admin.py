@@ -78,6 +78,7 @@ class ProductoAdminCreate(BaseModel):
     precio_base: float = Field(ge=0)
     requiere_cocina: bool = False
     activo: bool = True
+    imagen_url: str = ""
 
 
 class ProductoAdminUpdate(BaseModel):
@@ -89,3 +90,4 @@ class ProductoAdminUpdate(BaseModel):
     precio_base: Optional[float] = Field(default=None, ge=0)
     requiere_cocina: Optional[bool] = None
     activo: Optional[bool] = None
+    imagen_url: Optional[str] = None

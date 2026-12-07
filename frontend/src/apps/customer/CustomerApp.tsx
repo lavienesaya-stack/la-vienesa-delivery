@@ -627,35 +627,48 @@ export function CustomerApp() {
                               : "border-stone-200"
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="text-sm font-bold text-stone-900">
-                              {prod.nombre}
-                            </h3>
-                            {prod.requiere_cocina && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">
-                                <Flame className="h-2.5 w-2.5" />
-                                Cocina 23h
-                              </span>
-                            )}
-                          </div>
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          {prod.imagen_url?.trim() && (
+                            <img
+                              src={prod.imagen_url.trim()}
+                              alt={prod.nombre}
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                              className="h-20 w-20 shrink-0 rounded-2xl border border-stone-100 object-cover"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h3 className="text-sm font-bold text-stone-900">
+                                {prod.nombre}
+                              </h3>
+                              {prod.requiere_cocina && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">
+                                  <Flame className="h-2.5 w-2.5" />
+                                  Cocina 23h
+                                </span>
+                              )}
+                            </div>
 
-                          <p className="mt-0.5 text-xs leading-snug text-stone-500">
-                            {prod.descripcion}
-                          </p>
+                            <p className="mt-0.5 text-xs leading-snug text-stone-500">
+                              {prod.descripcion}
+                            </p>
 
-                          <div className="mt-2 flex items-center gap-2">
-                            <span className="font-mono text-sm font-extrabold text-stone-900">
-                              {formatARS(prod.precio_base)}
-                            </span>
-                            {!available && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
-                                <Lock className="h-2.5 w-2.5" />
-                                {!local_abierto
-                                  ? "Unidad cerrada"
-                                  : "Cocina cerrada (>23:00)"}
+                            <div className="mt-2 flex items-center gap-2">
+                              <span className="font-mono text-sm font-extrabold text-stone-900">
+                                {formatARS(prod.precio_base)}
                               </span>
-                            )}
+                              {!available && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                  <Lock className="h-2.5 w-2.5" />
+                                  {!local_abierto
+                                    ? "Unidad cerrada"
+                                    : "Cocina cerrada (>23:00)"}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 

@@ -6,6 +6,7 @@ import {
   Clock,
   CreditCard,
   Flame,
+  Image as ImageIcon,
   PackagePlus,
   Pencil,
   Plus,
@@ -14,6 +15,7 @@ import {
   Search,
   Settings2,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { api, DEFAULT_CONFIG_PAGO, formatARS } from "../../lib/api";
@@ -77,6 +79,7 @@ interface ProductDraft {
   categoria_id: string;
   precio_base: string;
   requiere_cocina: boolean;
+  imagen_url: string;
 }
 
 interface NewProductForm {
@@ -86,6 +89,7 @@ interface NewProductForm {
   categoria_id: string;
   precio_base: string;
   requiere_cocina: boolean;
+  imagen_url: string;
 }
 
 function toTimeInput(value: string | null | undefined): string {
@@ -135,6 +139,38 @@ function sortHorariosByUnitOrder(items: HorarioUnidadAdmin[]): HorarioUnidadAdmi
   });
 }
 
+function ProductThumbnail({
+  src,
+  alt,
+  sizeClass = "h-12 w-12",
+}: {
+  src?: string;
+  alt: string;
+  sizeClass?: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const cleanSrc = src?.trim() || "";
+  const showImage = Boolean(cleanSrc) && failedSrc !== cleanSrc;
+
+  return (
+    <div
+      className={`flex ${sizeClass} shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-stone-100 text-stone-400`}
+    >
+      {showImage ? (
+        <img
+          src={cleanSrc}
+          alt={alt}
+          loading="lazy"
+          onError={() => setFailedSrc(cleanSrc)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <ImageIcon className="h-5 w-5" />
+      )}
+    </div>
+  );
+}
+
 export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Props) {
   const [loadingAll, setLoadingAll] = useState(true);
   const [loadWarnings, setLoadWarnings] = useState<string[]>([]);
@@ -175,12 +211,15 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
     categoria_id: "",
     precio_base: "",
     requiere_cocina: false,
+    imagen_url: "",
   });
+  const [uploadingNewImage, setUploadingNewImage] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [createSuccessMsg, setCreateSuccessMsg] = useState<string | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [drafts, setDrafts] = useState<Record<string, ProductDraft>>({});
+  const [uploadingRowIds, setUploadingRowIds] = useState<Record<string, boolean>>({});
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
   const [savedProductId, setSavedProductId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -475,6 +514,51 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
     });
   }, [productosPorUnidad, selectedUnit, searchCatalog, onlyActive]);
 
+  const handleUploadNewImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setCatalogError(null);
+    setUploadingNewImage(true);
+    try {
+      const { imagen_url } = await api.subirImagenProductoAdmin(file);
+      setNewProduct((prev) => ({ ...prev, imagen_url }));
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : "No se pudo subir la imagen del producto."
+      );
+    } finally {
+      setUploadingNewImage(false);
+    }
+  };
+
+  const handleUploadRowImage = async (
+    prod: Producto,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setCatalogError(null);
+    setUploadingRowIds((prev) => ({ ...prev, [prod.id]: true }));
+    try {
+      const { imagen_url } = await api.subirImagenProductoAdmin(file);
+      updateProductDraft(prod, { imagen_url });
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : `No se pudo subir la foto de ${prod.sku}.`
+      );
+    } finally {
+      setUploadingRowIds((prev) => {
+        const next = { ...prev };
+        delete next[prod.id];
+        return next;
+      });
+    }
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setCatalogError(null);
@@ -510,6 +594,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
         precio_base: precio,
         requiere_cocina: newProduct.requiere_cocina,
         activo: true,
+        imagen_url: newProduct.imagen_url.trim(),
       });
       setProductos((prev) => [created, ...prev]);
       setNewProduct((prev) => ({
@@ -518,6 +603,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
         nombre: "",
         descripcion: "",
         precio_base: "",
+        imagen_url: "",
       }));
       setCreateSuccessMsg(`Producto "${created.nombre}" agregado.`);
       window.setTimeout(() => setCreateSuccessMsg(null), 3500);
@@ -538,6 +624,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
       categoria_id: prod.categoria_id,
       precio_base: String(prod.precio_base),
       requiere_cocina: prod.requiere_cocina,
+      imagen_url: prod.imagen_url || "",
     };
 
   const updateProductDraft = (
@@ -560,7 +647,8 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
       d.descripcion.trim() !== (prod.descripcion || "").trim() ||
       d.categoria_id !== prod.categoria_id ||
       Number(d.precio_base) !== Number(prod.precio_base) ||
-      d.requiere_cocina !== prod.requiere_cocina
+      d.requiere_cocina !== prod.requiere_cocina ||
+      d.imagen_url.trim() !== (prod.imagen_url || "").trim()
     );
   };
 
@@ -585,6 +673,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
         categoria_id: d.categoria_id,
         precio_base: precio,
         requiere_cocina: d.requiere_cocina,
+        imagen_url: d.imagen_url.trim(),
       });
       setProductos((prev) => prev.map((p) => (p.id === prod.id ? updated : p)));
       setDrafts((prev) => {
@@ -1200,6 +1289,60 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
             </div>
           </div>
 
+          <div className="mt-2.5 flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white p-2.5">
+            <ProductThumbnail
+              src={newProduct.imagen_url}
+              alt={newProduct.nombre || "Vista previa del producto"}
+            />
+
+            <div className="flex items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-800 transition hover:bg-stone-100">
+                <Upload className="h-3.5 w-3.5 text-amber-600" />
+                <span>{uploadingNewImage ? "Subiendo..." : "Subir foto"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingNewImage || creatingProduct}
+                  onChange={handleUploadNewImage}
+                  className="sr-only"
+                />
+              </label>
+              {uploadingNewImage && (
+                <span className="text-[11px] font-bold text-amber-700">
+                  Subiendo...
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-[220px] flex-1">
+              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-stone-500">
+                URL de imagen (opcional)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="url"
+                  value={newProduct.imagen_url}
+                  onChange={(e) =>
+                    setNewProduct((p) => ({ ...p, imagen_url: e.target.value }))
+                  }
+                  placeholder="https://... (o subí una imagen desde tu PC)"
+                  className="w-full rounded-lg border border-stone-300 bg-stone-50/50 px-2.5 py-1 text-xs text-stone-800 focus:border-amber-500 focus:bg-white focus:outline-none"
+                />
+                {newProduct.imagen_url && (
+                  <button
+                    type="button"
+                    onClick={() => setNewProduct((p) => ({ ...p, imagen_url: "" }))}
+                    title="Quitar foto"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-[11px] font-bold text-stone-600 hover:bg-stone-100"
+                  >
+                    <X className="h-3 w-3" />
+                    Quitar
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-stone-700">
               <input
@@ -1219,7 +1362,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
 
             <button
               type="submit"
-              disabled={creatingProduct || categorias.length === 0}
+              disabled={creatingProduct || uploadingNewImage || categorias.length === 0}
               className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-stone-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-60"
             >
               <Plus className="h-4 w-4" />
@@ -1306,6 +1449,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                   const d = getProductDraft(prod);
                   const dirty = isRowDirty(prod);
                   const busy = busyProductId === prod.id;
+                  const uploadingRow = Boolean(uploadingRowIds[prod.id]);
                   const justSaved = savedProductId === prod.id;
                   const confirmingDelete = confirmDeleteId === prod.id;
 
@@ -1327,15 +1471,37 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                         </span>
                       </td>
 
-                      {/* Nombre + Descripción inline */}
+                      {/* Miniatura + Nombre + Descripción + Foto inline */}
                       <td className="px-3 py-2 align-top">
-                        <div className="space-y-1">
-                          <div className="relative flex items-center">
+                        <div className="flex items-start gap-2.5">
+                          <ProductThumbnail
+                            src={d.imagen_url}
+                            alt={d.nombre || prod.nombre}
+                          />
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="relative flex items-center">
+                              <input
+                                type="text"
+                                value={d.nombre}
+                                onChange={(e) =>
+                                  updateProductDraft(prod, { nombre: e.target.value })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" && dirty) {
+                                    e.preventDefault();
+                                    handleSaveProductRow(prod);
+                                  }
+                                }}
+                                aria-label={`Nombre de ${prod.sku}`}
+                                className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                              />
+                            </div>
                             <input
                               type="text"
-                              value={d.nombre}
+                              value={d.descripcion}
                               onChange={(e) =>
-                                updateProductDraft(prod, { nombre: e.target.value })
+                                updateProductDraft(prod, { descripcion: e.target.value })
                               }
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" && dirty) {
@@ -1343,26 +1509,64 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                                   handleSaveProductRow(prod);
                                 }
                               }}
-                              aria-label={`Nombre de ${prod.sku}`}
-                              className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                              placeholder="Sin descripción"
+                              aria-label={`Descripción de ${prod.sku}`}
+                              className="w-full rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-[11px] text-stone-500 hover:border-stone-200 focus:border-amber-500 focus:bg-white focus:text-stone-800 focus:outline-none"
                             />
+
+                            {/* Controles de foto en modo edición inline */}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-stone-200 bg-stone-50 px-2 py-0.5 text-[11px] font-bold text-stone-700 transition hover:bg-stone-100">
+                                <Upload className="h-3 w-3 text-amber-600" />
+                                <span>
+                                  {uploadingRow
+                                    ? "Subiendo..."
+                                    : d.imagen_url.trim()
+                                      ? "Cambiar foto"
+                                      : "Subir foto"}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  disabled={busy || uploadingRow}
+                                  onChange={(e) => handleUploadRowImage(prod, e)}
+                                  className="sr-only"
+                                />
+                              </label>
+
+                              <input
+                                type="url"
+                                value={d.imagen_url}
+                                onChange={(e) =>
+                                  updateProductDraft(prod, { imagen_url: e.target.value })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" && dirty) {
+                                    e.preventDefault();
+                                    handleSaveProductRow(prod);
+                                  }
+                                }}
+                                placeholder="Pegar URL de foto..."
+                                aria-label={`URL de foto de ${prod.sku}`}
+                                className="min-w-[140px] flex-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-stone-600 focus:border-amber-500 focus:text-stone-900 focus:outline-none"
+                              />
+
+                              {d.imagen_url.trim() && (
+                                <button
+                                  type="button"
+                                  disabled={busy || uploadingRow}
+                                  onClick={() =>
+                                    updateProductDraft(prod, { imagen_url: "" })
+                                  }
+                                  title="Quitar foto"
+                                  className="inline-flex items-center gap-0.5 rounded-md border border-stone-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-stone-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                                >
+                                  <X className="h-3 w-3" />
+                                  Quitar
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <input
-                            type="text"
-                            value={d.descripcion}
-                            onChange={(e) =>
-                              updateProductDraft(prod, { descripcion: e.target.value })
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && dirty) {
-                                e.preventDefault();
-                                handleSaveProductRow(prod);
-                              }
-                            }}
-                            placeholder="Sin descripción"
-                            aria-label={`Descripción de ${prod.sku}`}
-                            className="w-full rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-[11px] text-stone-500 hover:border-stone-200 focus:border-amber-500 focus:bg-white focus:text-stone-800 focus:outline-none"
-                          />
                         </div>
                       </td>
 
@@ -1453,7 +1657,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                             <>
                               <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || uploadingRow}
                                 onClick={() => handleSaveProductRow(prod)}
                                 title="Guardar cambios"
                                 className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-extrabold text-stone-950 shadow-sm hover:bg-amber-400 disabled:opacity-60"

@@ -1,5 +1,8 @@
+import base64
 import logging
+import re
 from datetime import datetime, time
+from pathlib import Path
 from typing import Any, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -337,6 +340,7 @@ def _row_to_producto_schema(
         requiere_cocina=bool(row.get("requiere_cocina", False)),
         activo=bool(row.get("activo", True)),
         disponible_ahora=True,
+        imagen_url=str(row.get("imagen_url") or ""),
     )
 
 
@@ -409,6 +413,7 @@ def create_product_admin(
         requiere_cocina=payload.requiere_cocina,
         activo=payload.activo,
         disponible_ahora=True,
+        imagen_url=(payload.imagen_url or "").strip(),
     )
 
     if client:
@@ -423,6 +428,7 @@ def create_product_admin(
                 "precio_base": prod.precio_base,
                 "requiere_cocina": prod.requiere_cocina,
                 "activo": prod.activo,
+                "imagen_url": prod.imagen_url,
             }
             res = client.table("productos").insert(row).execute()
             if getattr(res, "data", None):
@@ -481,6 +487,8 @@ def update_product_admin(
         updated.requiere_cocina = bool(updates["requiere_cocina"])
     if "activo" in updates and updates["activo"] is not None:
         updated.activo = bool(updates["activo"])
+    if "imagen_url" in updates and updates["imagen_url"] is not None:
+        updated.imagen_url = str(updates["imagen_url"]).strip()
 
     if "local_id" in updates and updates["local_id"] is not None:
         unidades = get_business_units(supabase_client=client)
@@ -509,6 +517,7 @@ def update_product_admin(
                 "precio_base": updated.precio_base,
                 "requiere_cocina": updated.requiere_cocina,
                 "activo": updated.activo,
+                "imagen_url": updated.imagen_url,
             }
             client.table("productos").update(row).eq("id", producto_id).execute()
         except Exception as exc:
@@ -560,3 +569,83 @@ def delete_product_admin(
         _MEMORY_PRODUCTS.pop(producto_id, None)
 
     return True
+
+
+_ALLOWED_IMAGE_MIME_TYPES: dict[str, str] = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+_MAX_IMAGE_BYTES = int(3.5 * 1024 * 1024)
+_OFFLINE_MAX_IMAGE_BYTES = 512 * 1024
+_STORAGE_BUCKET_PRODUCTOS = "productos-fotos"
+
+
+def _extract_public_url(public_url_res: Any) -> str:
+    if isinstance(public_url_res, str):
+        return public_url_res
+    if isinstance(public_url_res, dict):
+        for key in ("publicUrl", "public_url"):
+            if public_url_res.get(key):
+                return str(public_url_res[key])
+        nested = public_url_res.get("data")
+        if isinstance(nested, dict):
+            for key in ("publicUrl", "public_url"):
+                if nested.get(key):
+                    return str(nested[key])
+    return ""
+
+
+def upload_product_image(
+    filename: str,
+    content: bytes,
+    content_type: str,
+    supabase_client: Any = _UNSET,
+) -> str:
+    """
+    Valida y sube una imagen de producto a Supabase Storage (bucket 'productos-fotos').
+    En modo offline sin Supabase (<= 512 KB), retorna un Data URL base64.
+    """
+    normalized_type = (content_type or "").split(";")[0].strip().lower()
+    if normalized_type not in _ALLOWED_IMAGE_MIME_TYPES:
+        raise ValueError(
+            "Tipo de archivo no permitido. Usá JPG, PNG, WebP o GIF."
+        )
+
+    if not content:
+        raise ValueError("El archivo de imagen está vacío.")
+
+    if len(content) > _MAX_IMAGE_BYTES:
+        raise ValueError("La imagen supera el tamaño máximo permitido de 3.5 MB.")
+
+    client = _resolve_client(supabase_client)
+    if client:
+        raw_stem = Path(filename or "producto").stem
+        safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw_stem).strip("-") or "producto"
+        ext = _ALLOWED_IMAGE_MIME_TYPES[normalized_type]
+        storage_path = f"productos/{uuid4().hex}_{safe_stem[:40]}{ext}"
+        try:
+            bucket = client.storage.from_(_STORAGE_BUCKET_PRODUCTOS)
+            bucket.upload(
+                storage_path,
+                content,
+                {"content-type": normalized_type, "upsert": "true"},
+            )
+            public_url = _extract_public_url(bucket.get_public_url(storage_path))
+            if not public_url:
+                raise RuntimeError("Supabase Storage no devolvió una URL pública válida.")
+            return public_url
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            logger.warning("Error subiendo imagen de producto a Supabase Storage: %s", exc)
+            raise RuntimeError(f"Error al subir imagen a Supabase Storage: {exc}") from exc
+
+    if len(content) > _OFFLINE_MAX_IMAGE_BYTES:
+        raise ValueError(
+            "En modo offline sin Supabase Storage, la imagen no puede superar 512 KB."
+        )
+
+    encoded = base64.b64encode(content).decode("ascii")
+    return f"data:{normalized_type};base64,{encoded}"
