@@ -318,7 +318,7 @@ export function OrdersBoard({
                             onClick={() =>
                               handleToggleComprobante(pedido, !compVerificado)
                             }
-                            title="Clic para cambiar estado del comprobante de transferencia"
+                            title="Confirmar recepción del comprobante (habilita Control de Caja y Comanda Moto)"
                             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                               compVerificado
                                 ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
@@ -331,8 +331,8 @@ export function OrdersBoard({
                               <ShieldAlert className="h-4 w-4 text-red-600" />
                             )}
                             {compVerificado
-                              ? "Comprobante Verificado"
-                              : "Comprobante Pendiente"}
+                              ? "Comprobante Confirmado"
+                              : "Confirmar Comprobante"}
                           </button>
 
                           <button

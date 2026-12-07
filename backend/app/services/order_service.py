@@ -247,6 +247,7 @@ def _persist_receipt_update_to_supabase(pedido: PedidoOut, operador: str) -> Non
             {
                 "comprobante_verificado": pedido.comprobante_verificado,
                 "comprobante_nota": pedido.comprobante_nota,
+                "estado": pedido.estado,
             }
         ).eq("id", pedido.id).execute()
 
@@ -537,11 +538,14 @@ def update_order_payment_receipt(
     payload: ComprobanteUpdateRequest,
 ) -> PedidoOut:
     """
-    Actualiza el estado de verificación del comprobante de pago (transferencia)
-    y sincroniza en memoria y Supabase.
+    Actualiza el estado de verificación del comprobante de pago.
+    Cuando el responsable confirma la recepción del comprobante, el pedido
+    pasa automáticamente a estado 'confirmado' (habilitando Control de Caja y Comanda Moto).
     """
     pedido.comprobante_verificado = payload.comprobante_verificado
     pedido.comprobante_nota = payload.comprobante_nota
+    if payload.comprobante_verificado and pedido.estado in ("pendiente", "ajuste_stock"):
+        pedido.estado = "confirmado"
 
     _MEMORY_ORDERS[pedido.id] = pedido
     _persist_receipt_update_to_supabase(pedido, operador=payload.operador)

@@ -213,7 +213,36 @@ def test_end_to_end_multi_unit_order_route_and_cash_close():
         assert resp_adj.status_code == 200
         assert resp_adj.json()["total"] == 17200.0
 
-        # Comanda de ruta moto
+        # Antes de confirmar comprobante: no entra a Caja ni habilita Comanda Moto
+        resp_caja_antes = client.get("/api/v1/caja/resumen?fecha_operativa=2026-12-03")
+        assert resp_caja_antes.status_code == 200
+        assert resp_caja_antes.json()["cantidad_pedidos"] == 0
+
+        resp_ruta_bloqueada = client.post(
+            "/api/v1/rutas",
+            json={
+                "local_origen_id": RESTOBAR_ID,
+                "repartidor_nombre": "Martín Moto",
+                "moto_patente": "A123BCD",
+                "pedido_ids": [pedido["id"]],
+            },
+        )
+        assert resp_ruta_bloqueada.status_code == 400
+
+        # Confirmar recepción del comprobante -> pedido pasa a 'confirmado'
+        resp_comp = client.patch(
+            f"/api/v1/pedidos/{pedido['id']}/comprobante",
+            json={
+                "comprobante_verificado": True,
+                "comprobante_nota": "Transferencia acreditada",
+                "operador": "operador_central",
+            },
+        )
+        assert resp_comp.status_code == 200
+        assert resp_comp.json()["estado"] == "confirmado"
+        assert resp_comp.json()["comprobante_verificado"] is True
+
+        # Comanda de ruta moto (ya habilitada tras confirmar)
         resp_ruta = client.post(
             "/api/v1/rutas",
             json={

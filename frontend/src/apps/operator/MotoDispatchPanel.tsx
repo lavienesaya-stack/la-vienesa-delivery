@@ -190,7 +190,18 @@ export function MotoDispatchPanel({ localId, pedidos, onRouteCreated }: Props) {
   );
 
   const disponibles = useMemo(
-    () => pedidos.filter((p) => p.estado !== "cancelado" && p.estado !== "entregado"),
+    () =>
+      pedidos.filter(
+        (p) => p.estado === "confirmado" || p.estado === "en_preparacion"
+      ),
+    [pedidos]
+  );
+
+  const pendientesSinConfirmar = useMemo(
+    () =>
+      pedidos.filter(
+        (p) => p.estado === "pendiente" || p.estado === "ajuste_stock"
+      ).length,
     [pedidos]
   );
 
@@ -356,6 +367,19 @@ export function MotoDispatchPanel({ localId, pedidos, onRouteCreated }: Props) {
           <div className="mb-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
             <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {pendientesSinConfirmar > 0 && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              {pendientesSinConfirmar}{" "}
+              {pendientesSinConfirmar === 1
+                ? "pedido pendiente de confirmar comprobante"
+                : "pedidos pendientes de confirmar comprobante"}{" "}
+              en Bandeja de Pedidos. Solo los pedidos confirmados habilitan la comanda.
+            </span>
           </div>
         )}
 

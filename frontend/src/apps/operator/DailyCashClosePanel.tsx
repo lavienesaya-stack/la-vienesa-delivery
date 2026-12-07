@@ -120,13 +120,19 @@ export function DailyCashClosePanel({
     loadResumen();
   }, [loadResumen]);
 
-  const pedidosDelDia = useMemo(
-    () =>
-      pedidos.filter(
-        (p) => p.estado !== "cancelado" && isOrderOnDate(p, fechaOperativa, today)
-      ),
-    [pedidos, fechaOperativa, today]
-  );
+  const pedidosDelDia = useMemo(() => {
+    const confirmedCashStates = new Set([
+      "confirmado",
+      "en_preparacion",
+      "en_ruta",
+      "entregado",
+    ]);
+    return pedidos.filter(
+      (p) =>
+        confirmedCashStates.has(p.estado) &&
+        isOrderOnDate(p, fechaOperativa, today)
+    );
+  }, [pedidos, fechaOperativa, today]);
 
   const entregadosDelDia = useMemo(
     () => pedidosDelDia.filter((p) => p.estado === "entregado"),

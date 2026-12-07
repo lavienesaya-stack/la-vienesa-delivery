@@ -333,6 +333,15 @@ def test_comanda_moto_orden_estricto_retiro_y_omision_unidades_sin_items():
         patch("app.services.order_service.get_supabase_client", return_value=None),
         patch("app.services.operations_service.get_supabase_client", return_value=None),
     ):
+        # Confirmar comprobantes de ambos pedidos antes de armar la comanda moto
+        for pid in (pedido_3_unidades.id, pedido_2_unidades.id):
+            resp_comp = client.patch(
+                f"/api/v1/pedidos/{pid}/comprobante",
+                json={"comprobante_verificado": True, "operador": "op_moto"},
+            )
+            assert resp_comp.status_code == 200
+            assert resp_comp.json()["estado"] == "confirmado"
+
         # Caso 1: pedido con las 3 unidades -> Shop Shell -> Panadería -> Restobar -> Domicilio
         resp_3 = client.post(
             "/api/v1/rutas",

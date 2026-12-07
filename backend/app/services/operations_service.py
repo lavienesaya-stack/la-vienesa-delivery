@@ -191,11 +191,15 @@ def _persist_route_to_supabase(comanda: ComandaRutaOut, pedidos: list[PedidoOut]
         logger.warning("No se pudo persistir comanda %s en Supabase: %s", comanda.codigo_ruta, exc)
 
 
+DISPATCH_ALLOWED_STATES = {"confirmado", "en_preparacion"}
+CONFIRMED_CASH_STATES = {"confirmado", "en_preparacion", "en_ruta", "entregado"}
+
+
 def create_moto_route(payload: ComandaRutaCreateRequest) -> ComandaRutaOut:
     """
     Arma una comanda de ruta para moto con paradas ordenadas, pasos de retiro en
     orden operativo estricto (Shop Shell -> Panadería -> Restobar -> Domicilio)
-    y efectivo a rendir.
+    y efectivo a rendir. Solo admite pedidos confirmados (comprobante verificado).
     """
     paradas: list[ParadaComandaOut] = []
     selected_orders: list[PedidoOut] = []
@@ -205,6 +209,11 @@ def create_moto_route(payload: ComandaRutaCreateRequest) -> ComandaRutaOut:
         pedido = get_order_by_id(pedido_id)
         if not pedido:
             raise ValueError(f"Pedido {pedido_id} no encontrado.")
+        if pedido.estado not in DISPATCH_ALLOWED_STATES:
+            raise ValueError(
+                f"El pedido #{pedido.numero_pedido} debe estar confirmado "
+                "(comprobante verificado) para generar la comanda para la moto."
+            )
         a_cobrar = pedido.total if pedido.metodo_pago == "efectivo" else 0.0
         total_efectivo += a_cobrar
         pedido.estado = "en_ruta"
@@ -496,7 +505,7 @@ def calculate_daily_cash_close(
     orders = [
         o
         for o in list_memory_orders(local_id=target_local, fecha=fecha_operativa)
-        if o.estado != "cancelado"
+        if o.estado in CONFIRMED_CASH_STATES
     ]
 
     cantidad_entregados = sum(1 for o in orders if o.estado == "entregado")
