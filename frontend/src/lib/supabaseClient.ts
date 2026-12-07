@@ -23,16 +23,26 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
     })
   : null;
 
+let cachedAccessToken: string | null = null;
+
+if (supabase) {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    cachedAccessToken = session?.access_token ?? null;
+  });
+}
+
 /**
  * Obtiene el access_token vigente de la sesión actual de Supabase Auth.
  * Devuelve null si no hay sesión o si Supabase no está configurado.
  */
 export async function getSupabaseAccessToken(): Promise<string | null> {
   if (!supabase) return null;
+  if (cachedAccessToken) return cachedAccessToken;
   try {
     const { data, error } = await supabase.auth.getSession();
     if (error) return null;
-    return data.session?.access_token ?? null;
+    cachedAccessToken = data.session?.access_token ?? null;
+    return cachedAccessToken;
   } catch {
     return null;
   }
