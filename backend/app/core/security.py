@@ -109,34 +109,41 @@ def verify_supabase_token(token: str) -> dict[str, Any]:
     jwt_secret = (settings.SUPABASE_JWT_SECRET or "").strip()
     if _is_configured_value(jwt_secret):
         try:
-            claims = jwt.decode(
-                clean_token,
-                jwt_secret,
-                algorithms=["HS256"],
-                options={"verify_aud": False},
-            )
-        except jwt.ExpiredSignatureError as exc:
-            raise _unauthorized("El token de sesión ha expirado") from exc
+            header = jwt.get_unverified_header(clean_token)
+            token_alg = str(header.get("alg") or "").upper()
         except jwt.InvalidTokenError as exc:
             raise _unauthorized("Token Bearer inválido") from exc
 
-        if not isinstance(claims, dict):
-            raise _unauthorized("Token Bearer inválido")
+        if token_alg == "HS256":
+            try:
+                claims = jwt.decode(
+                    clean_token,
+                    jwt_secret,
+                    algorithms=["HS256"],
+                    options={"verify_aud": False},
+                )
+            except jwt.ExpiredSignatureError as exc:
+                raise _unauthorized("El token de sesión ha expirado") from exc
+            except jwt.InvalidTokenError as exc:
+                raise _unauthorized("Token Bearer inválido") from exc
 
-        aud = claims.get("aud")
-        if aud is not None:
-            valid_aud = (
-                "authenticated" in aud
-                if isinstance(aud, (list, tuple, set))
-                else aud == "authenticated"
-            )
-            if not valid_aud:
-                raise _unauthorized("Audience del token inválida")
+            if not isinstance(claims, dict):
+                raise _unauthorized("Token Bearer inválido")
 
-        if not (claims.get("sub") or claims.get("id")):
-            raise _unauthorized("Token sin identificador de usuario")
+            aud = claims.get("aud")
+            if aud is not None:
+                valid_aud = (
+                    "authenticated" in aud
+                    if isinstance(aud, (list, tuple, set))
+                    else aud == "authenticated"
+                )
+                if not valid_aud:
+                    raise _unauthorized("Audience del token inválida")
 
-        return claims
+            if not (claims.get("sub") or claims.get("id")):
+                raise _unauthorized("Token sin identificador de usuario")
+
+            return claims
 
     sb_client = get_supabase_client()
     if sb_client is not None:
