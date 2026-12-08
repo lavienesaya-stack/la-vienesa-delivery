@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AlertTriangle,
   BellRing,
@@ -6,6 +14,7 @@ import {
   Calculator,
   CheckCircle2,
   ClipboardList,
+  Loader2,
   LogOut,
   Monitor,
   PackageCheck,
@@ -23,10 +32,37 @@ import {
 } from "../../lib/api";
 import { supabase } from "../../lib/supabaseClient";
 import type { EstadoPedido, Local, Pedido } from "../../types/domain";
-import { OrdersBoard } from "./OrdersBoard";
-import { MotoDispatchPanel } from "./MotoDispatchPanel";
-import { DailyCashClosePanel } from "./DailyCashClosePanel";
-import { AdminConfigCatalogPanel } from "./AdminConfigCatalogPanel";
+
+const OrdersBoard = lazy(() =>
+  import("./OrdersBoard").then((m) => ({ default: m.OrdersBoard }))
+);
+
+const MotoDispatchPanel = lazy(() =>
+  import("./MotoDispatchPanel").then((m) => ({ default: m.MotoDispatchPanel }))
+);
+
+const DailyCashClosePanel = lazy(() =>
+  import("./DailyCashClosePanel").then((m) => ({
+    default: m.DailyCashClosePanel,
+  }))
+);
+
+const AdminConfigCatalogPanel = lazy(() =>
+  import("./AdminConfigCatalogPanel").then((m) => ({
+    default: m.AdminConfigCatalogPanel,
+  }))
+);
+
+function OperatorModuleFallback() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-stone-200 bg-white px-6 py-14 shadow-sm">
+      <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
+      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+        Cargando módulo operativo...
+      </p>
+    </div>
+  );
+}
 
 type Tab = "pedidos" | "moto" | "caja" | "config";
 
@@ -572,46 +608,48 @@ export function OperatorDashboard({
         </div>
       )}
 
-      {/* Módulos operativos */}
-      {tab === "pedidos" && (
-        <OrdersBoard
-          pedidos={pedidos}
-          loading={loadingPedidos}
-          onRefresh={fetchPedidos}
-          onAdjustStock={handleAdjustStock}
-          onUpdateStatus={handleUpdateStatus}
-          onUpdateComprobante={handleUpdateComprobante}
-        />
-      )}
+      {/* Módulos operativos (carga diferida por pestaña) */}
+      <Suspense fallback={<OperatorModuleFallback />}>
+        {tab === "pedidos" && (
+          <OrdersBoard
+            pedidos={pedidos}
+            loading={loadingPedidos}
+            onRefresh={fetchPedidos}
+            onAdjustStock={handleAdjustStock}
+            onUpdateStatus={handleUpdateStatus}
+            onUpdateComprobante={handleUpdateComprobante}
+          />
+        )}
 
-      {tab === "moto" && (
-        <MotoDispatchPanel
-          localId={effectiveLocalId}
-          pedidos={pedidos}
-          onRouteCreated={fetchPedidos}
-        />
-      )}
+        {tab === "moto" && (
+          <MotoDispatchPanel
+            localId={effectiveLocalId}
+            pedidos={pedidos}
+            onRouteCreated={fetchPedidos}
+          />
+        )}
 
-      {tab === "caja" && (
-        <DailyCashClosePanel
-          localId={effectiveLocalId}
-          pedidos={pedidos}
-          operatorEmail={userEmail}
-          onUpdateComprobante={handleUpdateComprobante}
-        />
-      )}
+        {tab === "caja" && (
+          <DailyCashClosePanel
+            localId={effectiveLocalId}
+            pedidos={pedidos}
+            operatorEmail={userEmail}
+            onUpdateComprobante={handleUpdateComprobante}
+          />
+        )}
 
-      {tab === "config" && (
-        <AdminConfigCatalogPanel
-          locales={locales}
-          onCatalogUpdated={() => {
-            api
-              .listarLocales()
-              .then((data) => setLocales(data))
-              .catch(() => {});
-          }}
-        />
-      )}
+        {tab === "config" && (
+          <AdminConfigCatalogPanel
+            locales={locales}
+            onCatalogUpdated={() => {
+              api
+                .listarLocales()
+                .then((data) => setLocales(data))
+                .catch(() => {});
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

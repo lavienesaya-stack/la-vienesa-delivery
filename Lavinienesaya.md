@@ -1,217 +1,350 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Propósito de este documento:** Brindar a Gemini (y al equipo de desarrollo) una fotografía técnica completa, precisa y actualizada del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), incluyendo stack tecnológico, despliegue, arquitectura de código, base de datos Supabase, reglas de negocio implementadas, posibles fallas/limitaciones actuales y hoja de ruta recomendada para los próximos pasos.
+> **Última actualización verificada:** 8 de diciembre de 2026 (code-splitting frontend + auditoría productiva en vivo completada).  
+> **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
 
 ## 1. Resumen Ejecutivo del Estado Actual
 
-- **Nombre del proyecto:** La VienesaYa Delivery (Saladillo, Buenos Aires, Argentina).
-- **Arquitectura:** Desacoplada Full-Stack (`Frontend SPA` + `Backend REST API` + `PostgreSQL/Supabase`).
+- **Proyecto:** **La VienesaYa Delivery** — Plataforma unificada de pedidos delivery y Centro de Operaciones para las 3 unidades de negocio de La Vienesa en Saladillo, Buenos Aires:
+  1. **Shop Shell** (`SHOP_SHELL`, *Ruta 205 y Av. Pereyra*, `07:00–23:59`).
+  2. **Panadería y Pastelería** (`PANADERIA_PASTELERIA`, *Av. Moreno 3100*, `07:00–22:00`).
+  3. **Restobar** (`RESTOBAR`, *Moreno y Mitre*, `07:00–23:59`, corte de cocina `23:00 hs`).
+- **Arquitectura actual:** Full-Stack desacoplada en código (`Frontend SPA React/Vite` + `Backend REST API FastAPI` + `PostgreSQL/Auth/Storage en Supabase`), **unificada bajo un mismo dominio productivo en Vercel** (`lavienesaya.com.ar` sirve la SPA en `/` y `/operaciones`, y enruta `/api/*` hacia la función serverless Python `api/index.py` que expone la app FastAPI).
 - **Repositorio Git:**
-  - Rama local: `main` (commit inicial `ba55de1` + cambios recientes de configuración Vercel/CORS pendientes de commit/push).
-  - Remoto configurado: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
-- **Dominio definitivo y DNS:**
-  - Dominio: `lavienesaya.com.ar` (y `www.lavienesaya.com.ar`), agregado en **Vercel** y delegado a `ns1.vercel-dns.com` y `ns2.vercel-dns.com`.
-- **Base de datos Supabase:**
-  - URL de proyecto: `https://odefropefuoiqkqtfgbo.supabase.co`.
-  - Migraciones `001` a `005` aplicadas y verificadas (3 unidades activas: `SHOP_SHELL`, `PANADERIA_PASTELERIA`, `RESTOBAR`).
-  - Migración `006_centro_operaciones.sql` creada en repo (pendiente confirmar aplicación en el SQL Editor de Supabase si aún no se corrió después de `005`).
-- **Estado de calidad verificado:**
-  - **Backend (`pytest`):** **29/29 tests aprobados** (`1.72s`).
-  - **Frontend (`tsc && vite build`):** compilación de TypeScript y bundle de producción exitosa (`4.34s`).
+  - Rama activa: `main` sincronizada con `origin/main` (working tree limpio).
+  - Remoto: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
+  - Último commit: `de0a747` (*`feat: confirmar comprobante habilita control de caja y comanda moto`*, 7 de diciembre de 2026).
+- **Dominio y DNS:**
+  - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
+- **Base de Datos, Auth y Storage (Supabase):**
+  - Proyecto: `https://odefropefuoiqkqtfgbo.supabase.co`.
+  - **10 migraciones SQL versionadas** (`001` a `010`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `010_producto_imagen.sql` inclusive).
+  - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos, ítems, auditoría, comandas de ruta, cierres de caja y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
+- **Estado de calidad y auditoría productiva verificados (08/12/2026):**
+  - **Backend (`pytest -v`):** **61/61 tests aprobados** en `20.09s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
+  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `3.57s` (`1645` módulos transformados):
+    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-BwchuQGH.js` **`244.13 kB`** (**`76.48 kB` gzip**) — reducción de **-59.6%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
+    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`232.97 kB`), `AdminConfigCatalogPanel` (`41.40 kB`), `OrdersBoard` (`22.80 kB`), `OperatorDashboard` (`18.31 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.21 kB`), `OperatorLogin` (`7.13 kB`), `OperatorAuthGuard` (`2.05 kB`).
+  - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 10 migraciones (`001`–`010`), 14 tablas con RLS, 12 políticas RLS y bucket público `productos-fotos` verificados en producción.
 
 ---
 
-## 2. Stack Tecnológico y Despliegue
+## 2. Evolución Cronológica Reciente (Hitos Implementados)
 
-### 2.1 Frontend
-- **Framework / Bundler:** React `^18.3.1` + TypeScript `^5.6.3` + Vite `^5.4.11` (SPA, **no** usa Next.js).
+Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits clave que resolvieron casi la totalidad de los bloqueantes de salida a producción:
+
+| Commit | Hito / Cambio Principal |
+|---|---|
+| `ba55de1` → `d2f803f` | Arquitectura inicial FastAPI + Vite React + Supabase, dominio `lavienesaya.com.ar` y CORS. |
+| `7f28534` | Módulo administrativo de **Configuración, Horarios y Catálogo** (Bloques A, B y C), migración `007_configuracion_y_catalogo_admin.sql` y artefactos de deploy HTTPS (`render.yaml`, `Dockerfile`, `railway.json`). |
+| `e772e16` | Reemplazo del logo oficial **La Vienesa YA!** (`frontend/public/logo-lavienesa.png`) en headers de Cliente y Operador. |
+| `7722c67` → `77add9a` | **Unificación de Frontend + FastAPI en Vercel gratuito** bajo el mismo dominio (`vercel.json` en raíz con `"framework": null`, `api/index.py`, `requirements.txt` en raíz y exclusión de `/api/` en rewrite SPA). |
+| `7386815` | Exclusión de archivos fuente CorelDRAW (`*.cdr`) en `.gitignore`. |
+| `c9cf42a` | **Persistencia real en Supabase** para catálogo (`locales`, `categorias`, `productos`, `horarios_local`), comandas de ruta (`comandas_ruta`, `comanda_paradas`) y cierres de caja (`cierres_caja_diario` con desglose por ítem en pedidos combinados) + migración `008`. |
+| `acd7a63` | **Separación de rutas** (`/` pública vs `/operaciones` protegida con `react-router-dom`) y **autenticación/autorización de operadores** vía Supabase Auth + JWT + tabla `operadores_autorizados` + políticas RLS (migración `009`). |
+| `35bca6c` → `0bb1cd5` | Soporte para validación de tokens **ES256/RS256** contra Supabase Auth API (`/auth/v1/user` / `auth.get_user`) y caché inmediato del `access_token` en frontend tras login. |
+| `a9c0c77` | **Fotos de productos**: columna `imagen_url`, bucket público `productos-fotos` en Supabase Storage (migración `010`), subida multipart desde Bloque C y renderizado en menú cliente. |
+| `a3d8ef3` → `0bfd330` | Ajustes visuales mobile-first en App Cliente (header, filtros, footer con enlace discreto *Acceso Operadores*, badge de comprobante centrado y botón WhatsApp en checkout). |
+| `d8db777` | **Polling ágil cada 10 segundos** + **alerta visual pulsante y notificación sonora** (Web Audio API con botón `Sonido ON/OFF`) para nuevos pedidos en el Centro de Operaciones. |
+| `de0a747` | **Regla de negocio operativa crítica:** confirmar comprobante pasa automáticamente el pedido a `confirmado`, y **solo pedidos confirmados** habilitan el despacho en **Comanda Moto** y contabilizan en **Control de Caja**. |
+| `08/12/2026` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
+
+---
+
+## 3. Stack Tecnológico y Arquitectura de Despliegue
+
+### 3.1 Estrategia de Despliegue Productivo (Vercel Unificado)
+Actualmente el proyecto está preparado para correr **100% en Vercel (plan gratuito) en el mismo dominio (`https://lavienesaya.com.ar`)**, eliminando problemas de CORS y costo de hosting separado para el backend:
+
+- **Configuración raíz (`vercel.json`):**
+  - `"framework": null` (desactiva la autodetección conflictiva de FastAPI en raíz).
+  - `"buildCommand": "cd frontend && npm install && npm run build"`
+  - `"outputDirectory": "frontend/dist"`
+  - Rewrites:
+    - `/api/(.*)` → `/api/index.py` (Vercel Python Serverless Function).
+    - `/((?!api/).*)` → `/index.html` (SPA fallback para React Router `/` y `/operaciones`).
+- **Entrypoint Serverless (`api/index.py`):** agrega `backend/` a `sys.path` y exporta `from app.main import app`.
+- **Dependencias Python para Vercel (`requirements.txt` en raíz):** replica las dependencias productivas del backend (`fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `supabase`, `python-dotenv`, `python-multipart`, `PyJWT`, `tzdata`, `httpx`).
+- **Cliente HTTP Frontend (`frontend/src/lib/api.ts`):** resuelve `API_BASE` automáticamente como `import.meta.env.VITE_API_URL || (import.meta.env.PROD ? "/api/v1" : "http://localhost:8000/api/v1")`.
+- **Opciones alternativas listas si se migra el backend a servidor dedicado:**
+  - **Render:** `render.yaml` (`rootDir: backend`, `healthCheckPath: /api/v1/health`).
+  - **Railway / Docker:** `backend/Dockerfile` (`python:3.12-slim`) y `backend/railway.json`.
+  - **Frontend aislado en Vercel:** `frontend/vercel.json`.
+
+### 3.2 Frontend
+- **Core:** React `^18.3.1`, TypeScript `^5.6.3`, Vite `^5.4.11`.
+- **Enrutamiento y Auth:** `react-router-dom ^7.18.7`, `@supabase/supabase-js ^2.120.0`.
 - **Estilos e Íconos:** Tailwind CSS `^3.4.15`, PostCSS `^8.4.49`, Autoprefixer `^10.4.20`, `lucide-react ^0.460.0`.
-- **Tipografías:** `Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono` cargadas en `frontend/index.html`.
-- **Despliegue previsto (Vercel):**
-  - Archivo de configuración: `frontend/vercel.json` (`framework: "vite"`, `buildCommand: "npm run build"`, `outputDirectory: "dist"`, rewrite `/(.*) -> /index.html` para SPA).
-  - **Root Directory en Vercel:** `frontend`.
-  - **Variables de entorno requeridas en Vercel:**
-    - `VITE_API_URL` (URL pública del backend FastAPI en producción, ej. `https://api.lavienesaya.com.ar/api/v1`).
-    - `VITE_SUPABASE_URL` (`https://odefropefuoiqkqtfgbo.supabase.co`).
-    - `VITE_SUPABASE_ANON_KEY` (clave pública anon de Supabase).
+- **Tipografías e identidad:** `Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono` en `frontend/index.html`; logotipo oficial en `frontend/public/logo-lavienesa.png`.
 
-### 2.2 Backend
-- **Lenguaje y Framework:** Python (`3.14.4` en entorno local) + **FastAPI** (`>=0.115.0`) + **Uvicorn** (`>=0.32.0`).
-- **Validación y Configuración:** Pydantic `>=2.9.0` + `pydantic-settings >=2.6.0` + `python-dotenv`.
-- **Zona horaria en Windows/Linux:** `tzdata >=2024.2` (indispensable en Windows para `ZoneInfo("America/Argentina/Buenos_Aires")`).
-- **Integración DB y HTTP:** `supabase >=2.10.0`, `httpx >=0.27.2`.
-- **Testing:** `pytest >=8.3.0` con `TestClient` de FastAPI.
-- **Despliegue:** **Pendiente de hosting productivo** (ej. Render, Railway, Fly.io o VPS). Actualmente corre localmente en `http://localhost:8000`.
-  - CORS ya configurado en `backend/app/core/config.py` y `.env.example` para aceptar `http://localhost:5173`, `http://127.0.0.1:5173`, `https://lavienesaya.com.ar` y `https://www.lavienesaya.com.ar`.
+### 3.3 Backend
+- **Runtime y Framework:** Python (`3.14.4` en entorno local Windows; `3.12-slim` en Docker) + **FastAPI** (`>=0.115.0,<1.0.0`) + **Uvicorn** (`>=0.32.0,<1.0.0`).
+- **Validación y Config:** Pydantic `>=2.9.0,<3.0.0`, `pydantic-settings >=2.6.0,<3.0.0`, `python-dotenv >=1.0.1,<2.0.0`.
+- **Auth, Archivos, HTTP y DB:** `PyJWT >=2.9.0,<3.0.0`, `python-multipart >=0.0.9,<1.0.0`, `supabase >=2.10.0,<3.0.0`, `httpx >=0.27.2,<1.0.0`, `tzdata >=2024.2`.
+- **Testing:** `pytest >=8.3.0,<9.0.0` + `fastapi.testclient.TestClient`.
 
-### 2.3 Base de Datos
-- **Motor:** PostgreSQL gestionado en **Supabase** (`https://odefropefuoiqkqtfgbo.supabase.co`).
-- **Seguridad:** Row Level Security (RLS) habilitada en todas las tablas operativas; el backend utiliza `SUPABASE_SERVICE_ROLE_KEY` (o `SUPABASE_ANON_KEY`) desde `.env` sin secretos hardcodeados en código.
+### 3.4 Variables de Entorno Requeridas
+
+#### Backend / Vercel Serverless (`.env` local y Environment Variables en Vercel)
+- **Aplicación:** `APP_NAME`, `APP_ENV`, `DEBUG`, `TIMEZONE` (`America/Argentina/Buenos_Aires`), `CORS_ORIGINS`.
+- **Supabase:** `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET` (opcional; si falta o el token usa ES256/RS256, valida contra Supabase Auth API).
+- **Seguridad Operadores:** `OPERATOR_ALLOWED_ROLES` (default `"admin,operador,supervisor"`), `OPERATOR_ALLOWED_EMAILS` (lista separada por comas opcional).
+- **Reglas de Negocio (fallback inicial, sobrescribible desde Bloque A/B):** `RESTOBAR_KITCHEN_CUTOFF` (`"23:00"`), `WHATSAPP_ADMIN_PHONE`, `WHATSAPP_OPERACIONES`, `DEFAULT_DELIVERY_FEE_INSIDE` (`1500`), `DEFAULT_DELIVERY_FEE_OUTSIDE` (`2500`), `DELIVERY_SURCHARGE_OUTSIDE` (`1000.0`), `NOMINATIM_ENABLED` (`true`), `BANK_ALIAS`, `BANK_CBU`, `BANK_TITULAR`.
+
+#### Frontend (`frontend/.env` local y Vercel)
+- `VITE_API_URL` (local: `http://localhost:8000/api/v1`; producción unificada en Vercel: `/api/v1` o vacío para usar default productivo).
+- `VITE_SUPABASE_URL` (`https://odefropefuoiqkqtfgbo.supabase.co`).
+- `VITE_SUPABASE_ANON_KEY` (clave pública `anon`).
 
 ---
 
-## 3. Estructura Completa del Código y Funcionamiento
+## 4. Arquitectura de Seguridad y Autenticación de Operadores
 
-### 3.1 Raíz (`d:\LAVIENESAYA\`)
-- `.env.example` / `.env`: variables de entorno del backend (`APP_NAME`, `APP_ENV`, `DEBUG`, `TIMEZONE`, `CORS_ORIGINS`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESTOBAR_KITCHEN_CUTOFF`, `WHATSAPP_ADMIN_PHONE`, `WHATSAPP_OPERACIONES`, `DEFAULT_DELIVERY_FEE_INSIDE`, `DEFAULT_DELIVERY_FEE_OUTSIDE`, `DELIVERY_SURCHARGE_OUTSIDE`, `NOMINATIM_ENABLED`, `BANK_ALIAS`, `BANK_CBU`, `BANK_TITULAR`).
-- `.gitignore`: excluye `.env`, `.venv/`, `__pycache__/`, `node_modules/`, `frontend/dist/`, etc.
-- `README.md`: guía rápida de instalación y arranque local.
+El acceso al Centro de Operaciones está aislado del público tanto en UI como en API y base de datos:
 
-### 3.2 Base de Datos (`d:\LAVIENESAYA\supabase\`)
-- `migrations/001_core_schema.sql`: núcleo compartido escalable (locales, horarios, depósitos, categorías, productos, stock unificado local/depósito, movimientos de stock).
-- `migrations/002_delivery_operations.sql`: zonas de entrega, clientes, pedidos, ítems de pedido, auditoría, comandas de ruta y cierres de caja diario.
-- `migrations/003_rls_and_functions.sql`: índices, triggers (`fn_set_updated_at`, `fn_recalcular_totales_pedido`), vista `v_resumen_ventas_local` y políticas RLS.
-- `migrations/004_saladillo_base.sql`: seed inicial de Saladillo (zonas, categorías, productos).
-- `migrations/005_unidades_negocio_saladillo.sql`: consolida las 3 unidades oficiales (`SHOP_SHELL`, `PANADERIA_PASTELERIA`, `RESTOBAR`), agrega `local_id` y `unidad_negocio_codigo` en `pedido_items` y desactiva códigos legados (`RESTOBAR_CENTRO`, `PANADERIA_CENTRAL`).
-- `migrations/006_centro_operaciones.sql`: agrega `demora_estimada_min`, `comprobante_verificado` y `comprobante_nota` a `public.pedidos`.
-- `setup_completo_sql_editor.sql`: script consolidado (`001` a `006`) listo para ejecutar de una sola vez en el SQL Editor de Supabase.
+1. **Separación de rutas en Frontend (`frontend/src/App.tsx`):**
+   - `/` (y cualquier ruta no reconocida `*`): renderiza **`CustomerApp`** (tienda móvil pública). No existe botón visible de cambio de modo en cabecera; el acceso al panel está en un enlace discreto *"Acceso Operadores"* en el footer hacia `/operaciones`.
+   - `/operaciones` y `/operaciones/*`: protegidas por **`OperatorAuthGuard`**, que consulta `supabase.auth.getSession()` y escucha `onAuthStateChange`. Sin sesión válida muestra **`OperatorLogin`** (login email + contraseña contra `supabase.auth.signInWithPassword`).
+2. **Inyección de JWT y caché de sesión (`frontend/src/lib/supabaseClient.ts` y `api.ts`):**
+   - `supabaseClient.ts` mantiene `cachedAccessToken` sincronizado por `onAuthStateChange` para evitar condiciones de carrera inmediatamente después de iniciar sesión.
+   - `authRequest()` adjunta `Authorization: Bearer <token>` a todas las llamadas privadas (`/pedidos` GET/PATCH, `/rutas`, `/caja`, `/admin`).
+   - Respuestas `401`/`403` disparan el evento global `lavienesa:auth-error` (`AUTH_ERROR_EVENT`), mostrando alerta en `OperatorDashboard` y forzando cierre de sesión ante `401`.
+3. **Verificación híbrida de JWT y autorización en Backend (`backend/app/core/security.py`):**
+   - Dependencia `require_operator` aplicada a los routers completos `/admin`, `/rutas`, `/caja` y a los endpoints operativos de `/pedidos` (`GET /pedidos`, `PATCH .../ajuste-stock`, `PATCH .../estado`, `PATCH .../comprobante`).
+   - `verify_supabase_token()` inspecciona el header del JWT:
+     - Si el algoritmo es `HS256` y `SUPABASE_JWT_SECRET` está configurado, valida firma/expiración/audience localmente con `PyJWT`.
+     - Si el algoritmo es asimétrico (`ES256`/`RS256`, estándar actual en Supabase) o no hay `SUPABASE_JWT_SECRET`, valida remotamente vía `sb_client.auth.get_user(token)` con fallback directo HTTP a `GET {SUPABASE_URL}/auth/v1/user`.
+   - `is_authorized_operator()` autoriza al usuario autenticado si cumple **al menos una** de estas 3 fuentes (si no cumple ninguna, devuelve `403 Forbidden`):
+     1. Su email figura en `OPERATOR_ALLOWED_EMAILS`.
+     2. Sus claims `app_metadata.role(s)` o `user_metadata.role(s)` coinciden con `OPERATOR_ALLOWED_ROLES`.
+     3. Existe un registro activo (`activo = TRUE`) en `public.operadores_autorizados` por `user_id` o `email` (case-insensitive).
+4. **Protección a nivel PostgreSQL y Storage (`009_operadores_y_rls_seguridad.sql` y `010_producto_imagen.sql`):**
+   - Función `SECURITY DEFINER` `public.fn_es_operador_autorizado()` usada en políticas RLS para `pedidos`, `pedido_items`, `pedido_eventos_auditoria`, `comandas_ruta`, `comanda_paradas`, `cierres_caja_diario` y escritura en bucket `productos-fotos`.
 
-### 3.3 Backend FastAPI (`d:\LAVIENESAYA\backend\`)
+---
 
-#### Núcleo (`app/core/` y `app/main.py`)
-- `app/main.py`: instancia FastAPI, registra `CORSMiddleware` y monta los routers bajo `/api/v1`.
-- `app/core/config.py`: `Settings(BaseSettings)` leyendo `../../.env`.
-- `app/core/supabase_client.py`: cliente singleton lazy (`get_supabase_client()`). Si faltan credenciales o tienen placeholders, retorna `None` para que el backend opere en modo respaldo en memoria y los tests unitarios no dependan de red.
+## 5. Estructura Completa del Código y Reglas de Negocio
 
-#### Schemas (`app/schemas/`)
-- `catalogo.py`: `LocalSchema`, `HorarioLocalSchema`, `EstadoHorarioResponse`, `ProductoSchema`.
-- `geo.py`: `GeoCheckRequest`, `GeoCheckResponse`.
-- `pedido.py`: `PedidoItemCreate`, `PedidoItemOut`, `PedidoCreateRequest`, `AjusteItemStockInput`, `AjusteStockRequest`, `PedidoEstadoUpdateRequest`, `ComprobanteUpdateRequest`, `PedidoOut`.
-- `operaciones.py`: `PasoRetiroOut`, `ParadaComandaOut`, `ComandaRutaCreateRequest`, `ComandaRutaOut`, `CierreCajaRequest`, `CierreCajaOut`.
+### 5.1 Raíz del Repositorio (`d:\LAVIENESAYA\`)
+- `vercel.json`, `api/index.py`, `requirements.txt`: configuración de deploy unificado Frontend + FastAPI en Vercel.
+- `render.yaml`: manifiesto alternativo para despliegue de API en Render.
+- `.env` / `.env.example`: variables de entorno del backend.
+- `.gitignore`: excluye `.env`, `.venv/`, `__pycache__/`, `node_modules/`, `frontend/dist/`, `*.cdr`, etc.
+- `README.md`: guía rápida inicial (pendiente de actualizar).
+- `Lavinienesaya.md`: este documento de estado técnico integral.
+- Assets locales de diseño: `LV fondo oscuro.png` (y archivos `.cdr` locales ignorados por Git).
+
+### 5.2 Backend FastAPI (`d:\LAVIENESAYA\backend\`)
+
+#### Núcleo y Schemas
+- `app/main.py`: instancia FastAPI v`1.0.0`, `CORSMiddleware` y registro de 6 routers bajo `/api/v1`: `health`, `catalogo`, `pedidos`, `rutas`, `caja`, `admin`.
+- `app/core/config.py`: `Settings(BaseSettings)` con carga desde `../../.env` y helpers `cors_origins_list`, `operator_allowed_roles_set`, `operator_allowed_emails_set`.
+- `app/core/security.py`: `OperatorPrincipal`, `verify_supabase_token`, `is_authorized_operator`, `require_operator`.
+- `app/core/supabase_client.py`: cliente singleton lazy (`SUPABASE_SERVICE_ROLE_KEY` prioritaria, fallback `SUPABASE_ANON_KEY`; devuelve `None` si no está configurado).
+- `app/schemas/`:
+  - `catalogo.py`: `HorarioLocalSchema`, `LocalSchema`, `EstadoHorarioResponse`, `ProductoSchema` (incluye `imagen_url`).
+  - `admin.py`: `ConfiguracionSistemaSchema`, `HorarioUnidadAdminUpdate`/`Out` (validador estricto `HH:MM`), `CategoriaOut`, `ProductoAdminCreate`/`Update` (con `imagen_url`).
+  - `geo.py`: `GeoCheckRequest`, `GeoCheckResponse`.
+  - `pedido.py`: `PedidoItemCreate`/`Out`, `PedidoCreateRequest`, `AjusteStockRequest`, `PedidoEstadoUpdateRequest`, `ComprobanteUpdateRequest`, `PedidoOut`, `ConfigPagoResponse`.
+  - `operaciones.py`: `PasoRetiroOut`, `ParadaComandaOut`, `ComandaRutaCreateRequest`/`Out`, `CierreCajaRequest`/`Out`.
 
 #### Servicios de Reglas de Negocio (`app/services/`)
-1. **`catalog_service.py`**: define las 3 unidades de negocio oficiales con sus horarios y productos base (cuando no se consultan directamente de Supabase):
-   - `SHOP_SHELL` (*Shop Shell*, `Ruta 205 y Av. Pereyra, Saladillo`, `07:00` a `23:59`).
-   - `PANADERIA_PASTELERIA` (*Panadería y Pastelería*, `Av. Moreno 3100, Saladillo`, `07:00` a `22:00`).
-   - `RESTOBAR` (*Restobar*, `Moreno y Mitre, Saladillo`, `07:00` a `23:59`, corte de cocina a las `23:00` hs).
-2. **`schedule_service.py`**: evalúa en `America/Argentina/Buenos_Aires` si cada unidad está abierta y si la cocina del Restobar sigue habilitada (`current_t < 23:00` o `<=` según corte estricto; después de `23:00` bloquea ítems con `requiere_cocina=True` manteniendo habilitados productos sin cocina).
-3. **`zone_service.py`**:
-   - Implementa algoritmo **Ray-Casting** (`point_in_polygon`) contra el polígono urbano de Saladillo delimitado por **Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde**.
-   - Geocodifica direcciones de Saladillo mediante diccionario local de calles/referencias + consulta opcional a **Nominatim (OpenStreetMap)** si `NOMINATIM_ENABLED=True`, con respaldo seguro al centro de Saladillo o coordenadas manuales.
-   - Calcula tarifa estándar (`DEFAULT_DELIVERY_FEE_INSIDE`, default `$1500`) dentro del perímetro o suma recargo (`DEFAULT_DELIVERY_FEE_OUTSIDE` / `DEFAULT_DELIVERY_FEE_INSIDE + DELIVERY_SURCHARGE_OUTSIDE`, default `$2500`) fuera del perímetro.
-4. **`order_service.py`**:
-   - `create_order()`: valida **cada ítem** contra el horario/cocina de su propia unidad de negocio (permitiendo combinar productos de las 3 unidades en un único pedido), calcula envío, subtotal, total y vuelto, genera resumen WhatsApp y persiste en Supabase (`pedidos`, `pedido_items`, `pedido_eventos_auditoria`) con respaldo en `_MEMORY_ORDERS`.
-   - `adjust_order_items_for_stock()`: permite quitar ítems (`cantidad_final=0`, estado `sin_stock`) o reducir cantidades (`estado_item="ajustado"`), recalcula subtotal, total y vuelto, cambia el estado del pedido a `ajuste_stock`, regenera el mensaje WhatsApp de aviso al cliente y sincroniza en Supabase.
-   - `update_order_status()` y `update_order_payment_receipt()`: actualizan estado, `demora_estimada_min`, mensaje WhatsApp de demora y verificación de comprobante bancario (`comprobante_verificado`, `comprobante_nota`), sincronizando con Supabase.
-5. **`whatsapp_service.py`**:
-   - `build_whatsapp_order_summary()`: formatea el mensaje con desglose agrupado por unidad de negocio, datos de transferencia (`BANK_ALIAS`, `BANK_CBU`, `BANK_TITULAR`) y aclaración para enviar comprobante al WhatsApp del Centro de Operaciones (`WHATSAPP_OPERACIONES`) antes de la salida de la moto.
-   - `build_whatsapp_delay_message()`: mensaje de aviso de demora estimada.
-   - `build_whatsapp_moto_route()`: comanda de ruta para moto ordenada por circuito operativo.
-6. **`operations_service.py`**:
-   - `create_moto_route()`: arma la comanda de ruta respetando estrictamente el orden de retiro operativo: **1° Shop Shell (Ruta 205 y Av. Pereyra) → 2° Panadería y Pastelería → 3° Restobar (Moreno y Mitre) → 4° Entrega al domicilio**, omitiendo unidades sin ítems activos y calculando efectivo a rendir.
-   - `calculate_daily_cash_close()` y `close_daily_cash()`: calculan pedidos entregados del día, facturación de productos (`subtotal`), ingresos por envío, efectivo esperado vs real, transferencias verificadas vs pendientes y diferencia.
+1. **`catalog_service.py` (765 líneas):**
+   - Lectura real desde Supabase de `public.locales` + `public.horarios_local` (día actual en hora Argentina), `public.categorias` y `public.productos` (con `imagen_url`).
+   - Calcula `disponible_ahora` en tiempo real evaluando el horario vigente de la unidad y el corte de cocina del Restobar.
+   - Fallback limpio a `admin_service` / `DEFAULT_LOCALES`, `DEFAULT_CATEGORIES`, `DEFAULT_PRODUCTOS` ante ausencia de cliente o error de red.
+   - Mapeo de códigos legados (`PANADERIA_CENTRAL → PANADERIA_PASTELERIA`, `RESTOBAR_CENTRO → RESTOBAR`).
+2. **`schedule_service.py` (122 líneas):**
+   - Evalúa rangos horarios en `America/Argentina/Buenos_Aires` (soporta incluso rangos que cruzan medianoche).
+   - Reglas por defecto: `SHOP_SHELL` (`07:00–23:59`), `PANADERIA_PASTELERIA` (`07:00–22:00`), `RESTOBAR` (`07:00–23:59`, corte de cocina a las `23:00` inclusive: `current_t >= corte_cocina` deshabilita `cocina_habilitada` y bloquea ítems con `requiere_cocina=True`).
+3. **`zone_service.py` (291 líneas):**
+   - Algoritmo **Ray-Casting** (`point_in_polygon`) contra el cuadrante de Saladillo delimitado por **Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde** (`lng -59.7935..-59.7635`, `lat -35.6275..-35.6495`).
+   - Geocodificación en 3 pasos: (1) diccionario local de ~50 calles/intersecciones/barrios/rutas de Saladillo (alturas `>= 4500` se clasifican fuera de perímetro), (2) consulta opcional a **Nominatim OSM** validada dentro del partido de Saladillo, (3) fallback seguro al centro urbano.
+   - Lee tarifas vigentes (`tarifa_envio_dentro`, `tarifa_envio_fuera`) dinámicamente desde `admin_service.get_system_config()` (salvo override de settings en tests).
+4. **`order_service.py` (640 líneas):**
+   - `create_order()`: soporta pedidos **multi-unidad**, valida cada ítem contra el horario/cocina vigente de su unidad (consultando `horarios_local` real si hay Supabase), cotiza envío, calcula subtotal/total/vuelto, genera resumen WhatsApp y persiste en `pedidos`, `pedido_items` y `pedido_eventos_auditoria` (re-sincronizando `numero_pedido` autoincremental devuelto por PostgreSQL).
+   - `adjust_order_items_for_stock()`: elimina ítems (`sin_stock`) o reduce cantidades (`ajustado`), recalcula totales/vuelto, pasa el pedido a `ajuste_stock`, regenera el mensaje WhatsApp y sincroniza con Supabase.
+   - `update_order_status()`: actualiza estado y `demora_estimada_min`, genera mensaje WhatsApp de demora opcional y registra auditoría.
+   - `update_order_payment_receipt()`: actualiza `comprobante_verificado` y `comprobante_nota`. **Regla clave (`de0a747`):** al confirmar el comprobante (`comprobante_verificado = True`) de un pedido en estado `pendiente` o `ajuste_stock`, **cambia automáticamente el estado a `confirmado`**, habilitándolo para Control de Caja y Comanda Moto.
+   - `list_memory_orders()` y `get_order_by_id()`: consultan Supabase primero (con filtros `estado`, `fecha` en `-03:00` y `local_id` multi-unidad) y hacen fallback a `_MEMORY_ORDERS`.
+5. **`operations_service.py` (705 líneas):**
+   - `DISPATCH_ALLOWED_STATES = {"confirmado", "en_preparacion"}` y `CONFIRMED_CASH_STATES = {"confirmado", "en_preparacion", "en_ruta", "entregado"}`.
+   - `create_moto_route()`: rechaza pedidos no confirmados (`ValueError`), arma la comanda en el orden estricto **1° Shop Shell → 2° Panadería y Pastelería → 3° Restobar → 4° Entrega al domicilio**, omite unidades sin ítems activos, calcula efectivo a rendir, cambia pedidos a `en_ruta`, genera correlativo `MOTO-XXX` consultando Supabase y persiste en `comandas_ruta`, `comanda_paradas` y `pedido_eventos_auditoria`.
+   - `list_moto_routes()`: lee historial desde `comandas_ruta` + `comanda_paradas` en Supabase con fallback a `_MEMORY_ROUTES`.
+   - `calculate_daily_cash_close()` y `close_daily_cash()`: contabilizan solo `CONFIRMED_CASH_STATES`; en filtros por local específico desglosan pedidos combinados por ítem (`_compute_order_cash_contribution`) sin imputar ventas de otras unidades; leen y persisten cierres en `cierres_caja_diario` vía `upsert(..., on_conflict="local_id,fecha_operativa")`.
+   - `export_daily_cash_csv()`: genera reporte CSV completo de pedidos del día + bloque de totales de cierre.
+6. **`admin_service.py` (651 líneas):**
+   - **Bloque A (`configuracion_sistema`):** lectura y upsert de `bank_alias`, `bank_cbu`, `bank_titular`, `whatsapp_operaciones`, `tarifa_envio_dentro`, `tarifa_envio_fuera`.
+   - **Bloque B (`horarios_local`):** listado y actualización masiva de los 7 días de semana por unidad (`hora_apertura`, `hora_cierre`, `hora_corte_cocina`, `activo`).
+   - **Bloque C (`productos` y Storage):** CRUD completo con validación de SKU único, soft-delete (`activo = False`) si el producto tiene FK en pedidos históricos, y `upload_product_image()` que valida MIME (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) y tamaño (`<= 3.5 MB`), sube al bucket público `productos-fotos` de Supabase Storage y retorna la URL pública (con fallback Data URL base64 `<= 512 KB` en modo offline sin Supabase).
+7. **`whatsapp_service.py` (187 líneas):**
+   - Formatea montos en pesos argentinos (`$12.500`), resúmenes multi-unidad con datos bancarios dinámicos de `get_system_config()`, mensajes de demora y comandas de ruta para repartidor.
 
-#### Endpoints REST (`app/api/v1/routes/`)
-- `GET /api/v1/health` (`health.py`): estado del servicio y `supabase_configured`.
-- `GET /api/v1/catalogo/locales` (`catalogo.py`): lista las 3 unidades activas.
-- `GET /api/v1/catalogo/locales/{local_id}/horario` (`catalogo.py`): estado horario/cocina en vivo.
-- `GET /api/v1/catalogo/productos` (`catalogo.py`): productos filtrables por `local_id` o `local_codigo`, con flag `disponible_ahora`.
-- `POST /api/v1/pedidos/cotizar-envio` (`pedidos.py`): cotización automática de zona y envío por dirección o coordenadas.
-- `GET /api/v1/pedidos/config-pago` (`pedidos.py`): retorna `alias`, `cbu`, `titular` y `whatsapp_operaciones`.
-- `POST /api/v1/pedidos` (`pedidos.py`): crea pedido multi-unidad.
-- `GET /api/v1/pedidos` (`pedidos.py`): lista pedidos con filtros opcionales `local_id`, `estado`, `fecha`.
-- `PATCH /api/v1/pedidos/{pedido_id}/ajuste-stock` (`pedidos.py`): ajuste en vivo por falta de stock.
-- `PATCH /api/v1/pedidos/{pedido_id}/estado` (`pedidos.py`): cambio de estado y demora estimada.
-- `PATCH /api/v1/pedidos/{pedido_id}/comprobante` (`pedidos.py`): verificación de comprobante de transferencia.
-- `POST /api/v1/rutas` (`rutas.py`): creación de comanda de ruta para moto.
-- `GET /api/v1/caja/resumen` (`caja.py`): resumen diario de caja y entregados.
-- `POST /api/v1/caja/cerrar` (`caja.py`): cierre de turno.
-- `GET /api/v1/caja/exportar-csv` (`caja.py`): descarga CSV de pedidos y cierre del día.
+#### Inventario Completo de Endpoints REST (`/api/v1`)
 
-#### Suite de Pruebas (`backend/tests/`)
-- `test_api_endpoints.py`: pruebas de endpoints con `TestClient`.
-- `test_operations_center.py`: demora, comprobantes, filtros, sync Supabase mockeado, comanda moto y CSV.
-- `test_order_recalculation.py`: recálculo por falta de stock y pedidos multi-unidad.
-- `test_schedule_service.py`: horarios de las 3 unidades y corte 23:00 hs.
-- `test_whatsapp_service.py`: formato WhatsApp simple y multi-unidad.
-- `test_zone_service.py`: perímetro de Saladillo, geocodificación diccionario/Nominatim y recargo configurable.
+| Método | Ruta | Acceso | Módulo | Descripción |
+|---|---|---|---|---|
+| `GET` | `/api/v1/health` | Público | `health.py` | Estado de la API, entorno, timezone y `supabase_configured`. |
+| `GET` | `/api/v1/catalogo/locales` | Público | `catalogo.py` | Lista unidades activas con horarios vigentes. |
+| `GET` | `/api/v1/catalogo/categorias` | Público | `catalogo.py` | Lista categorías activas ordenadas. |
+| `GET` | `/api/v1/catalogo/locales/{local_id}/horario` | Público | `catalogo.py` | Estado horario y corte de cocina en vivo (acepta UUID o código). |
+| `GET` | `/api/v1/catalogo/productos` | Público | `catalogo.py` | Productos activos con `disponible_ahora` e `imagen_url` (filtros `local_id`/`local_codigo`). |
+| `GET` | `/api/v1/pedidos/config-pago` | Público | `pedidos.py` | Alias, CBU, titular y WhatsApp del Centro de Operaciones. |
+| `POST` | `/api/v1/pedidos/cotizar-envio` | Público | `pedidos.py` | Geocodifica dirección/coords en Saladillo y cotiza envío dentro/fuera de perímetro. |
+| `POST` | `/api/v1/pedidos` | Público | `pedidos.py` | Crea pedido multi-unidad validando horarios/cocina. |
+| `GET` | `/api/v1/pedidos` | **Operador** | `pedidos.py` | Lista pedidos con filtros `local_id`, `estado`, `fecha`. |
+| `PATCH` | `/api/v1/pedidos/{pedido_id}/ajuste-stock` | **Operador** | `pedidos.py` | Quita/ajusta ítems por falta de stock y recalcula totales. |
+| `PATCH` | `/api/v1/pedidos/{pedido_id}/estado` | **Operador** | `pedidos.py` | Cambia estado, demora estimada y genera mensaje de demora. |
+| `PATCH` | `/api/v1/pedidos/{pedido_id}/comprobante` | **Operador** | `pedidos.py` | Marca comprobante verificado (auto-confirma pedido) y nota. |
+| `GET` | `/api/v1/rutas` | **Operador** | `rutas.py` | Lista historial de comandas de ruta para moto. |
+| `POST` | `/api/v1/rutas` | **Operador** | `rutas.py` | Crea comanda moto (solo pedidos `confirmado`/`en_preparacion`). |
+| `GET` | `/api/v1/caja/resumen` | **Operador** | `caja.py` | Resumen diario de caja y entregados por fecha/local. |
+| `POST` | `/api/v1/caja/cerrar` | **Operador** | `caja.py` | Confirma cierre de caja diario en Supabase. |
+| `GET` | `/api/v1/caja/exportar-csv` | **Operador** | `caja.py` | Descarga CSV del día + resumen de cierre. |
+| `GET` / `PUT` | `/api/v1/admin/configuracion` | **Operador** | `admin.py` | Lee/actualiza Bloque A (Alias, CBU, titular, WhatsApp, tarifas). |
+| `GET` | `/api/v1/admin/horarios` | **Operador** | `admin.py` | Lista horarios administrativos de las 3 unidades (Bloque B). |
+| `PUT` | `/api/v1/admin/horarios/{local_id}` | **Operador** | `admin.py` | Actualiza horarios (7 días) y corte de cocina de una unidad. |
+| `GET` | `/api/v1/admin/categorias` | **Operador** | `admin.py` | Lista categorías disponibles para el gestor de catálogo. |
+| `GET` / `POST` | `/api/v1/admin/productos` | **Operador** | `admin.py` | Lista todos los productos (activos/inactivos) y crea nuevos (Bloque C). |
+| `POST` | `/api/v1/admin/productos/upload-imagen` | **Operador** | `admin.py` | Sube foto de producto (multipart) al bucket `productos-fotos`. |
+| `PUT` / `PATCH` / `DELETE` | `/api/v1/admin/productos/{producto_id}` | **Operador** | `admin.py` | Edita o elimina (o soft-delete) un producto. |
 
-### 3.4 Frontend React (`d:\LAVIENESAYA\frontend\src\`)
+#### Suite de Pruebas Automatizadas (`backend/tests/` — 61 tests aprobados)
+1. `test_admin_config_catalog.py` (6 tests): Bloque A/B/C, reflejo en catálogo/pedidos/WhatsApp, persistencia Supabase mockeada, `imagen_url` y subida de imagen con validaciones MIME/tamaño.
+2. `test_api_endpoints.py` (6 tests): health, 3 unidades exactas, filtros de catálogo, config pago, cotizar envío y flujo end-to-end multi-unidad (crear → verificar comprobante → comanda moto → caja).
+3. `test_auth_security.py` (20 tests): `401` sin Bearer en 12 endpoints privados, `401` con token inválido/expirado, `401` sin `JWT_SECRET` si Supabase rechaza, `403` para usuario autenticado no operador, `200` por rol/email/tabla `operadores_autorizados` y acceso público intacto.
+4. `test_catalog_supabase.py` (3 tests): lectura real de locales/categorías/productos desde Supabase y fallback limpio ante errores de red o cliente `None`.
+5. `test_operations_center.py` (9 tests): demora + WhatsApp, verificación de comprobante + auto-confirmación, filtros estado/fecha, sync Supabase de stock/pedidos/rutas/caja, orden estricto de retiro moto, pedidos combinados en caja por local y exportación CSV.
+6. `test_order_recalculation.py` (4 tests): recálculo sin stock, pedidos multi-unidad validando las 3 unidades, rechazo tras corte cocina `23:00` y persistencia Supabase con fallback.
+7. `test_schedule_service.py` (6 tests): bordes de corte `22:59`, `23:00`, `>23:00` y horarios por defecto de Panadería y Shop Shell.
+8. `test_whatsapp_service.py` (2 tests): formato WhatsApp simple y desglose multi-unidad.
+9. `test_zone_service.py` (5 tests): Ray-Casting dentro/fuera perímetro Saladillo, diccionario local, recargo configurable y Nominatim con fallback.
 
-- `App.tsx`: selector superior entre **Cliente (Móvil)** y **Operador (PC Windows)** (oculto en impresión con `print:hidden`).
-- `types/domain.ts` y `lib/api.ts`: tipos compartidos y cliente HTTP tipado hacia `VITE_API_URL`, con fallbacks seguros para previsualización.
+---
+
+### 5.3 Frontend React (`d:\LAVIENESAYA\frontend\src\`)
+
+#### Infraestructura Compartida
+- `App.tsx`: `BrowserRouter` con carga directa de `CustomerApp` en `/` (`*`) y carga diferida (`React.lazy` + `Suspense`) de `OperatorAuthGuard` para `/operaciones` y `/operaciones/*`.
+- `lib/supabaseClient.ts`: cliente Supabase Auth singleton + `getSupabaseAccessToken()` con caché en memoria (`cachedAccessToken`); empaquetado en chunk separado (`supabaseClient-*.js`) que no se descarga en `/`.
+- `lib/api.ts`: cliente HTTP tipado (público + autenticado con Bearer), carga dinámica (`await import("./supabaseClient")`) dentro de `authHeaders()` para no arrastrar `@supabase/supabase-js` a la app pública, manejo centralizado de `ApiError` y `AUTH_ERROR_EVENT`, fallback de geocodificación Nominatim/heurística local y helper `formatARS`.
+- `types/domain.ts`: interfaces TypeScript completas alineadas con los schemas FastAPI.
 
 #### App Cliente Mobile-First (`src/apps/customer/`)
-- `businessUnits.ts`: definición y evaluación horaria en vivo (hora Argentina) de Shop Shell, Panadería y Pastelería y Restobar.
-- `CustomerApp.tsx`: navegación por pestañas de las 3 unidades, badges de horario/cocina, bloqueo de ítems fuera de horario y barra flotante móvil inferior.
-- `UnifiedCartSection.tsx`: carrito unificado que combina productos de las 3 unidades en un solo pedido, agrupado por unidad con subtotales.
-- `AddressZoneChecker.tsx`: entrada de dirección en Saladillo + selector rápido de respaldo dentro/fuera del perímetro Dellatorre – Arrospide – M. Ledesma – Tomás Lissalde.
-- `WhatsAppCheckout.tsx`: flujo de transferencia bancaria hacia cuenta única (Alias/CBU copiables), desglose de subtotal/envío/total y botón directo `wa.me` al Centro de Operaciones para enviar el comprobante antes de la salida de la moto.
+- `CustomerApp.tsx` (813 líneas):
+  - Header con logo oficial **La Vienesa YA!**, reloj de hora Argentina actualizado cada 30s y filtros por unidad (`Todos`, `Shop Shell`, `Panadería y Pastelería`, `Restobar`).
+  - Tarjetas de producto con **foto (`imagen_url`)** en miniatura `80x80` (`loading="lazy"`, ocultamiento elegante ante error), badge de `Cocina 23h`, bloqueo automático de ítems fuera de horario/cocina y controles táctiles `- / +`.
+  - Barra flotante inferior fija con resumen del carrito unificado (cantidad de ítems, unidades combinadas, envío y total estimado).
+  - Footer compacto de 2 líneas con enlace discreto *Acceso Operadores* (`/operaciones`) y crédito de autoría.
+- `businessUnits.ts`: evaluación horaria local/API y construcción del catálogo unificado para las 3 unidades.
+- `UnifiedCartSection.tsx`: desglose del carrito agrupado por unidad de negocio con edición rápida de cantidades.
+- `AddressZoneChecker.tsx`: ingreso de dirección y referencias en Saladillo + cotización automática y selector rápido de respaldo dentro/fuera del perímetro.
+- `WhatsAppCheckout.tsx`: datos del cliente, selección de medio de pago (transferencia bancaria por defecto con cuenta única, Alias y CBU copiables; efectivo con cálculo de vuelto; Mercado Pago; débito), badge centrado de aviso de comprobante y botón `wa.me` hacia el WhatsApp del Centro de Operaciones con el pedido formateado.
 
-#### App Centro de Operaciones PC Windows (`src/apps/operator/`)
-- `orderUtils.ts`: ordenamiento estricto de ítems por unidad (`Shop Shell -> Panadería -> Restobar`) y plantillas de mensajes WhatsApp.
-- `OperatorDashboard.tsx`: cabecera operativa con métricas del turno, auto-refresh cada 20 segundos y atajos `Alt+1` / `Alt+2` / `Alt+3`.
-- `OrdersBoard.tsx`: bandeja con filtros por estado, búsqueda, vista agrupada por unidad para coordinar por teléfono, selector rápido de demora (`25/35/45/60` min) con envío WhatsApp, verificación de comprobantes y botón de ajuste de stock.
-- `StockAdjustmentModal.tsx`: modal de edición rápida por falta de stock con recálculo inmediato y envío de aviso actualizado por WhatsApp.
-- `MotoDispatchPanel.tsx`: armado de Comanda para la Moto con datos del cliente, circuito ordenado `1° Shop Shell -> 2° Panadería -> 3° Restobar -> 4° Entrega en domicilio`, copia formateada e impresión limpia (`@media print`).
-- `DailyCashClosePanel.tsx`: Control de Caja y Pedidos Entregados por Día (selector de fecha, facturación productos, envíos, transferencias verificadas/pendientes, cierre de turno y exportación CSV).
-
----
-
-## 4. Conformación y Utilización de la Base de Datos (Supabase)
-
-### Tablas del Núcleo Compartido (escalables a ventas por local y stock de depósito)
-1. `locales`: unidades de negocio (`codigo`, `nombre`, `tipo`, `direccion`, `lat`, `lng`, `telefono_whatsapp`, `activo`).
-2. `horarios_local`: horarios por día de semana (`hora_apertura`, `hora_cierre`, `hora_corte_cocina`, `solo_delivery`).
-3. `depositos`: depósitos central y sucursales (`codigo`, `nombre`, `es_central`).
-4. `categorias` y `productos`: catálogo maestro con flag `requiere_cocina` y `local_id` opcional.
-5. `stock_local_deposito` y `movimientos_stock`: preparadas para control de inventario por local o depósito central (`ingreso`, `egreso`, `transferencia`, `venta_delivery`, `ajuste_faltante`).
-
-### Tablas de Operación Delivery, Rutas y Caja
-6. `zonas_entrega`: polígonos GeoJSON, tarifas y tiempos estimados (`PERIMETRO_SALADILLO`, `FUERA_PERIMETRO`).
-7. `clientes`: directorio de clientes por WhatsApp.
-8. `pedidos`: cabecera del pedido (`numero_pedido` autoincremental desde 1000, `local_id`, `estado`, `es_dentro_perimetro`, `subtotal`, `costo_envio`, `descuento`, `total`, `metodo_pago`, `paga_con`, `vuelto`, `resumen_whatsapp`, `demora_estimada_min`, `comprobante_verificado`, `comprobante_nota`).
-9. `pedido_items`: detalle con `local_id`, `unidad_negocio_codigo`, `cantidad_pedida`, `cantidad_final`, `subtotal_item` (`GENERATED ALWAYS`), `estado_item` (`activo`, `ajustado`, `sin_stock`), `motivo_ajuste`.
-10. `pedido_eventos_auditoria`: bitácora JSONB de cambios (`creacion`, `cambio_estado`, `ajuste_sin_stock`, `asignacion_ruta`, `whatsapp_generado`).
-11. `comandas_ruta` y `comanda_paradas`: despacho de moto (`pedido_id` único en paradas para evitar doble asignación).
-12. `cierres_caja_diario`: consolidación por `(local_id, fecha_operativa)` con columna calculada `diferencia`.
-
-### Triggers y Vistas
-- `trg_recalcular_totales_pedido`: recalcula `subtotal`, `total` y `vuelto` en `pedidos` automáticamente al insertar/actualizar/borrar filas de `pedido_items`.
-- `v_resumen_ventas_local`: vista agregada por local y fecha en zona horaria Argentina.
+#### Centro de Operaciones PC Windows (`src/apps/operator/`)
+- `OperatorAuthGuard.tsx`: guard de sesión de `/operaciones` contra Supabase Auth (`getSession()` + `onAuthStateChange`) con carga diferida (`React.lazy` + `Suspense`) independiente para `OperatorLogin` y `OperatorDashboard`.
+- `OperatorLogin.tsx`: pantalla de acceso exclusivo para operadores con email/contraseña, toggle de visibilidad de clave y mapeo de errores de Supabase Auth en español.
+- `OperatorDashboard.tsx`:
+  - Cabecera oscura de escritorio con logo, email del operador y botón *Cerrar sesión*, selector de unidad de negocio (`ALL` o local individual), toggle `Auto-actualizar (10s)`, botón `Sonido ON/OFF` (sintetiza doble tono `880 Hz → 1174.66 Hz` vía Web Audio API cuando entra un pedido nuevo) y tarjeta pulsante `+{N} NUEVO` clicable.
+  - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación turno*) y navegación por 4 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4`, cargando cada módulo bajo demanda con `React.lazy` + `Suspense`.
+- `OrdersBoard.tsx` (594 líneas): bandeja densa con filtros por estado, buscador por `#pedido`/cliente/calle/teléfono, ítems agrupados por unidad para coordinar telefónicamente, selector de demora (`25/35/45/60` min) + envío WhatsApp, verificación de comprobante con nota editable (que al confirmar pasa el pedido a `confirmado`), avance rápido de estado y apertura de ajuste de stock.
+- `StockAdjustmentModal.tsx`: edición rápida por faltante de stock con recálculo en vivo y regeneración de resumen WhatsApp para avisar al cliente.
+- `MotoDispatchPanel.tsx` (739 líneas):
+  - Filtra estrictamente pedidos listos para despacho (`confirmado` / `en_preparacion`) e informa cuántos pedidos siguen pendientes de verificación de comprobante.
+  - Permite reordenar paradas, vista previa en vivo del circuito `1° Shop Shell → 2° Panadería → 3° Restobar → 4° Entregas en domicilio`, copia formateada para WhatsApp al repartidor e impresión limpia (`@media print`).
+- `DailyCashClosePanel.tsx` (626 líneas):
+  - Contabiliza únicamente pedidos en estados confirmados (`confirmado`, `en_preparacion`, `en_ruta`, `entregado`) filtrados por fecha operativa Argentina.
+  - KPIs de entregados, facturación de productos, ingresos por envío, efectivo esperado vs real con diferencia en vivo, conciliación de transferencias verificadas vs pendientes, cierre de turno persistente y descarga CSV (con fallback local BOM UTF-8).
+- `AdminConfigCatalogPanel.tsx` (1732 líneas):
+  - **Bloque A:** edición en vivo de Alias, CBU, Titular, WhatsApp de operaciones y tarifas de envío dentro/fuera de perímetro.
+  - **Bloque B:** edición de horarios de apertura, cierre, corte de cocina y estado activo por cada una de las 3 unidades.
+  - **Bloque C:** gestor completo de catálogo por comercio con buscador, alta de productos, edición inline, activación/desactivación, eliminación y **carga directa de foto de producto** (subida de archivo a Supabase Storage o pegado de URL con previsualización en miniatura).
+- `orderUtils.ts`: constantes de orden operativo, etiquetas de estados, agrupación por unidad y helpers de enlaces WhatsApp.
 
 ---
 
-## 5. Posibles Fallas y Riesgos Técnicos Actuales
+## 6. Conformación de Base de Datos y Storage (Supabase)
 
-1. **Persistencia parcial en memoria en rutas y cierre de caja (`operations_service.py`):**
-   - `create_order`, `adjust_order_items_for_stock`, `update_order_status` y `update_order_payment_receipt` sincronizan con Supabase cuando está disponible, pero `create_moto_route` y `close_daily_cash` operan principalmente sobre `_MEMORY_ROUTES` / `_MEMORY_ORDERS` y aún no leen/escriben directamente en `comandas_ruta`, `comanda_paradas` y `cierres_caja_diario` de Supabase. Ante un reinicio del servidor backend, las comandas y cierres en memoria se pierden.
-2. **Backend FastAPI aún no desplegado en producción:**
-   - El frontend apunta a Vercel (`lavienesaya.com.ar`), pero el backend necesita desplegarse en un servidor HTTPS (Render/Railway/Fly.io/VPS) y configurar `VITE_API_URL` en Vercel para que el sitio en producción no intente conectarse a `localhost:8000`.
-3. **Ausencia de autenticación / control de acceso en el Centro de Operaciones:**
-   - Actualmente `App.tsx` permite alternar libremente entre "Cliente (Móvil)" y "Operador (PC Windows)" mediante un botón en la barra superior, y los endpoints de operador (`PATCH /estado`, `PATCH /comprobante`, `POST /rutas`, `POST /caja/cerrar`) no requieren token JWT / login de Supabase Auth. En producción, cualquier usuario podría abrir la vista de operador si no se separa por ruta/autenticación.
-4. **Catálogo de productos en Supabase vs fallback estático:**
-   - `catalog_service.py` / `catalogo.py` consultan `locales` desde Supabase, pero `listar_productos()` sigue sirviendo `DEFAULT_PRODUCTOS` en memoria en lugar de consultar `public.productos` de Supabase (con filtro de stock/activo).
-5. **Precisión exacta del polígono de Saladillo:**
-   - `SALADILLO_PERIMETER_POLYGON` usa un cuadrante rectangular aproximado (`-59.7935` a `-59.7635`, `-35.6275` a `-35.6495`) representativo de las calles Dellatorre, Arrospide, M. Ledesma y Tomás Lissalde. Conviene validar las coordenadas exactas de los 4 vértices reales en mapa.
-6. **Geocodificación con Nominatim:**
-   - Nominatim público tiene límite estricto de 1 req/seg y puede fallar o devolver ambigüedades en calles rurales; actualmente tiene un buen fallback por diccionario local, pero para producción conviene ampliar el callejero de Saladillo o integrar Google Maps / Geoapify / Mapbox con API key en `.env`.
-7. **Migración `006_centro_operaciones.sql`:**
-   - Si el usuario solo aplicó hasta `005`, las columnas `demora_estimada_min`, `comprobante_verificado` y `comprobante_nota` aún no existirán en Supabase hasta ejecutar `006`.
-8. **Pedidos multi-unidad frente a `pedidos.local_id NOT NULL` en SQL:**
-   - En `002_delivery_operations.sql`, `pedidos.local_id` es `NOT NULL`, mientras que un pedido combinado tiene ítems de 3 unidades (`pedido_items.local_id` / `unidad_negocio_codigo`). Actualmente se usa el `local_id` del primer ítem/unidad cabecera en `pedidos`, lo cual funciona, pero debe tenerse en cuenta al calcular reportes de ventas por local para no imputar todo el total combinado a una sola unidad (debe sumarizarse desde `pedido_items`).
+Todas las migraciones (`001` a `010`) están consolidadas en `supabase/setup_completo_sql_editor.sql`.
+
+### 6.1 Tablas Activas (14 tablas en `public`)
+- **Núcleo compartido (escalable a salón/depósito):**
+  1. `locales` (3 unidades oficiales: `SHOP_SHELL`, `PANADERIA_PASTELERIA`, `RESTOBAR`; legados desactivados por `005`).
+  2. `horarios_local` (horarios por día `0..6` y `hora_corte_cocina`).
+  3. `depositos` (central y sucursales, base para módulo futuro de inventario).
+  4. `categorias` (ordenadas, incluye `Kiosco & Cafetería Shop` en `007`).
+  5. `productos` (incluye `local_id` indexado en `007` e `imagen_url TEXT NOT NULL DEFAULT ''` en `010`).
+  6. `stock_local_deposito` y `movimientos_stock` (estructura lista para control de stock por sucursal/depósito).
+- **Operación Delivery, Rutas y Caja:**
+  7. `zonas_entrega` (`PERIMETRO_SALADILLO`, `FUERA_PERIMETRO`).
+  8. `clientes` (directorio por WhatsApp).
+  9. `pedidos` (`numero_pedido` autoincremental desde 1000 + columnas de `006`: `demora_estimada_min`, `comprobante_verificado`, `comprobante_nota`).
+  10. `pedido_items` (incluye `local_id` y `unidad_negocio_codigo` indexados en `005`/`008`, `subtotal_item` generado automáticamente).
+  11. `pedido_eventos_auditoria` (bitácora JSONB de creación, cambios de estado, ajustes de stock, comprobantes y asignación a ruta).
+  12. `comandas_ruta` (extendida en `008` con `pasos_retiro_json JSONB` y `resumen_whatsapp_moto TEXT`) y `comanda_paradas` (`UNIQUE(pedido_id)`).
+  13. `cierres_caja_diario` (`UNIQUE(local_id, fecha_operativa)`, extendida en `008` con `cantidad_entregados`, `total_facturacion_productos`, `transferencias_verificadas`, `transferencias_pendientes`).
+- **Configuración y Seguridad:**
+  14. `configuracion_sistema` (`007`, singleton `codigo = 'DEFAULT'`, lectura pública por RLS).
+  15. `operadores_autorizados` (`009`, vinculada a `auth.users(id)` y `email`, roles `admin`/`operador`/`supervisor`).
+
+*(Nota: contando `stock_local_deposito`, `movimientos_stock`, `comanda_paradas` por separado, el esquema suma **17 tablas** operativas + vista `v_resumen_ventas_local`.)*
+
+### 6.2 Triggers, Funciones y Storage
+- **Triggers:** `fn_set_updated_at()` en tablas maestras y operativas; `trg_recalcular_totales_pedido` (`fn_recalcular_totales_pedido`) para mantener consistencia automática de `subtotal`, `total` y `vuelto` al modificar `pedido_items`.
+- **Función de Seguridad RLS:** `public.fn_es_operador_autorizado()` (`SECURITY DEFINER STABLE`), valida `service_role` o coincidencia activa en `operadores_autorizados`.
+- **Supabase Storage (`010_producto_imagen.sql`):** bucket público **`productos-fotos`** con política de lectura pública (`SELECT`) y políticas de escritura/actualización/borrado (`INSERT`, `UPDATE`, `DELETE`) restringidas a usuarios `authenticated` que pasen `fn_es_operador_autorizado()`.
 
 ---
 
-## 6. Posibles Mejoras y Próximos Pasos Recomendados
+## 7. Riesgos Técnicos, Limitaciones y Deuda Técnica Actual
 
-### Prioridad Alta (Para salir a Producción Real)
-1. **Aplicar `006_centro_operaciones.sql` en Supabase** (verificar que existan las 3 columnas nuevas en `pedidos`).
-2. **Desplegar Backend FastAPI en producción** (Render, Railway o VPS con HTTPS) y setear `VITE_API_URL` + `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` en Vercel; completar `git push` de los últimos cambios a `lavienesaya-stack/la-vienesa-delivery`.
-3. **Autenticación y separación de rutas (Cliente vs Operador):**
-   - Implementar login con **Supabase Auth** (o PIN/JWT de operador) para el Centro de Operaciones y separar rutas con `react-router-dom` (ej. `/` para App Cliente pública y `/operaciones` protegida para PC Windows).
-4. **Persistencia 100% real en Supabase para Productos, Comandas y Cierre de Caja:**
-   - Leer `public.productos` y `public.categorias` desde Supabase en `catalogo.py`.
-   - Persistir y consultar `comandas_ruta`, `comanda_paradas` y `cierres_caja_diario` directamente en Supabase desde `operations_service.py`.
-   - Hacer que el reporte de ventas por unidad de negocio sume desde `pedido_items` para pedidos combinados.
+Relevamiento directo sobre el código actual (diciembre 2026):
 
-### Prioridad Media (Experiencia Operativa y Precisión)
-5. **Tiempo real con Supabase Realtime (WebSockets):** suscribir `OrdersBoard.tsx` a cambios `INSERT`/`UPDATE` en `public.pedidos` para que los pedidos nuevos suenen/aparezcan al instante en la PC Windows sin esperar el polling de 20s.
-6. **Ajuste fino del polígono y callejero de Saladillo:** trazar los vértices exactos de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde sobre mapa real (Leaflet/Mapbox) y permitir al cliente mover un pin en mapa desde el celular.
-7. **Impresión térmica (80mm):** adaptar un CSS de impresión específico para impresora térmica de comandas de cocina/moto en Windows.
+1. **Consultas `N+1` a Supabase al listar pedidos y comandas:**
+   - En `backend/app/services/order_service.py` (`list_memory_orders`), por cada fila devuelta de `pedidos` se dispara una consulta separada a `pedido_items`. Como el Centro de Operaciones hace polling cada **10 segundos**, cuando haya decenas de pedidos diarios generará cientos de queries/minuto y mayor latencia en Serverless.
+   - Lo mismo ocurre en `operations_service.py` (`list_moto_routes`), que consulta `comanda_paradas` por cada comanda y `get_order_by_id` por cada parada.
+   - *Solución recomendada:* usar selects relacionales de PostgREST (`select("*, pedido_items(*)")`) o batch `.in_("pedido_id", ids)`.
+2. **Colisión potencial de clave en `cierres_caja_diario` al cerrar caja global (`ALL`):**
+   - En `operations_service.py` (`_resolve_cash_db_local_id`), cuando el operador consulta o cierra caja con `local_id = "ALL"`, el servicio resuelve el UUID a `RESTOBAR_ID` para satisfacer la FK `NOT NULL` de `cierres_caja_diario.local_id`. Debido a la restricción `UNIQUE (local_id, fecha_operativa)`, cerrar la caja global (`ALL`) sobrescribiría el registro de cierre individual de `RESTOBAR` del mismo día (y viceversa).
+   - *Solución recomendada:* permitir `local_id NULL` para cierres globales (con índice único parcial) o agregar un campo `alcance` (`GLOBAL` vs `LOCAL`) / local virtual `CENTRO_OPERACIONES`.
+3. **Manejo de errores en chunks diferidos tras redeploys (`ErrorBoundary`):**
+   - El code-splitting ya redujo el chunk inicial de `/` de `604.04 kB` a `244.13 kB` (`0` warnings de Vite). Como endurecimiento adicional, conviene envolver los `<Suspense>` en un `ErrorBoundary` que ofrezca recargar la página si cambia el hash de un chunk durante una sesión abierta tras un nuevo deploy en Vercel.
+4. **Inconsistencia menor en métrica "Facturación turno" del header del Operador:**
+   - En `OperatorDashboard.tsx`, `metricasTurno.facturacionValida` suma todos los pedidos con `estado !== "cancelado"` (incluyendo `pendiente` sin comprobante confirmado), mientras que `DailyCashClosePanel` y el backend (`CONFIRMED_CASH_STATES`) excluyen `pendiente` y `ajuste_stock` hasta confirmar comprobante. Conviene alinear esa métrica del header o etiquetarla explícitamente como *"Pedidos brutos (incl. pendientes)"*.
+5. **Naturaleza efímera del estado en memoria en Vercel Serverless:**
+   - Aunque la persistencia real en Supabase ya cubre casi toda la operación, las estructuras `_MEMORY_ORDERS`, `_MEMORY_ROUTES`, `_MEMORY_SYSTEM_CONFIG` y `_MEMORY_PRODUCTS` no se comparten entre instancias serverless ni sobreviven a un cold start. Cualquier fallo transitorio de escritura en Supabase que caiga silenciosamente en `logger.warning` podría generar divergencia visual temporal. Además, `resolve_business_unit()` en `catalog_service.py` aún consulta `get_default_locales()` con UUIDs fijos (`1111...`, `2222...`, `3333...`) como primer paso; conviene mantener alineados esos UUIDs o resolverlos desde los locales cacheados de Supabase.
+6. **Límite de payload HTTP en Vercel Serverless para subida de fotos:**
+   - `admin_service.py` admite imágenes de hasta `3.5 MB`, mientras que Vercel Functions tiene un límite estricto de cuerpo HTTP de `4.5 MB`. Una foto cruda de celular de `5–8 MB` fallará con `413` en plataforma antes de llegar a FastAPI; conviene validar `file.size <= 3.5 MB` o comprimir/redimensionar en cliente (`canvas` → WebP/JPEG `<= 1.2 MB`) antes de subir.
+7. **Precisión del polígono de Saladillo y geocodificación Nominatim:**
+   - `SALADILLO_PERIMETER_POLYGON` sigue siendo un rectángulo aproximado (`-59.7935..-59.7635`, `-35.6275..-35.6495`) en lugar de la traza georreferenciada exacta de Dellatorre, Arrospide, M. Ledesma y Tomás Lissalde.
+   - Nominatim público tiene rate limit estricto (1 req/seg) y existen dos lógicas de geocodificación fallback paralelas (en `zone_service.py` y en `frontend/src/lib/api.ts`).
+8. **Documentación y nombres menores pendientes de limpieza:**
+   - `README.md` está desactualizado (solo menciona migraciones `001–004` y no documenta el deploy unificado en Vercel, auth de operadores, ni Bloque A/B/C).
+   - El archivo de estado técnico en Git se llama históricamente `Lavinienesaya.md` (con typo *"vini"* en lugar de `Lavienesaya.md`).
+   - La suite `pytest` muestra 3 warnings menores de deprecación (`StarletteDeprecationWarning` por `httpx` y `supabase` `timeout`/`verify`).
+9. **Ajustes operativos menores pendientes en Producción (auditados el 08/12/2026):**
+   - En Vercel (*Production*): `/api/v1/health` aún reporta `"env":"development"`; setear `APP_ENV=production` y `DEBUG=false` + redeploy.
+   - En `public.configuracion_sistema` (`DEFAULT`): reemplazar los valores de ejemplo `bank_cbu` (`0000000000000000000000`) y `whatsapp_operaciones` (`5492344400000`) desde `/operaciones` → **Bloque A**.
 
-### Prioridad Baja / Siguientes Etapas del Ecosistema La Vienesa
-8. **Módulo de Stock de Depósito y Reposición:** activar pantallas de administración sobre `depositos`, `stock_local_deposito` y `movimientos_stock` para descontar stock automáticamente al confirmar ventas y gestionar transferencias desde Depósito Central hacia Shop Shell, Panadería y Restobar.
-9. **Integración de Ventas en Salón/Mostrador por Local:** conectar las ventas presenciales de cada unidad de negocio al mismo núcleo `locales` / `productos` / `cierres_caja_diario` para administración general unificada.
+---
+
+## 8. Hoja de Ruta y Próximas Mejoras Recomendadas
+
+### Prioridad Alta (Estabilidad y Performance en Producción Real)
+1. **Eliminar consultas `N+1` en Supabase:** refactorizar `list_memory_orders()` y `list_moto_routes()` para traer `pedido_items` y `comanda_paradas` en una sola consulta embebida o batch `.in_()`.
+2. **Corregir colisión de cierre de caja global (`ALL`) vs `RESTOBAR`:** ajustar `cierres_caja_diario` (migración `011`) para distinguir cierres globales de cierres por unidad de negocio.
+3. **Compresión/validación previa de imágenes en Bloque C:** validar tamaño en cliente y redimensionar fotos de productos en el navegador (ej. máx. `1200px` WebP/JPEG) antes de enviarlas a `/admin/productos/upload-imagen` para evitar errores `413` en Vercel y ahorrar ancho de banda en menú cliente.
+4. **Alinear métrica de facturación en header de `OperatorDashboard`** con el criterio de pedidos confirmados (`CONFIRMED_CASH_STATES`) y añadir `ErrorBoundary` para chunks lazy tras redeploys.
+
+### Prioridad Media (Experiencia Operativa y Precisión Geográfica)
+6. **Tiempo real con Supabase Realtime (WebSockets):** reemplazar o complementar el polling de 10s en `OperatorDashboard` suscribiendo a eventos `INSERT`/`UPDATE` de `public.pedidos` (ya protegido por RLS con `fn_es_operador_autorizado()`).
+7. **Mapa interactivo y polígono exacto de Saladillo:** relevar los vértices reales de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde y permitir ajuste de pin sobre mapa (Leaflet/OpenStreetMap o Google Maps) en `AddressZoneChecker`.
+8. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
+9. **Actualizar `README.md`** para reflejar la arquitectura actual (Vercel unificado, migraciones `001–010`, Auth operadores y comandos de desarrollo).
+
+### Prioridad Baja (Expansión del Ecosistema La Vienesa)
+10. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
+11. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
+12. **Panel de gestión de operadores (`admin`):** permitir dar de alta/baja operadores en `public.operadores_autorizados` desde el propio panel sin pasar por el SQL Editor de Supabase.

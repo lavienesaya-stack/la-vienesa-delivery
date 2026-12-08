@@ -1,4 +1,3 @@
-import { getSupabaseAccessToken } from "./supabaseClient";
 import type {
   CategoriaAdmin,
   CierreCaja,
@@ -87,6 +86,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function authHeaders(extra?: HeadersInit): Promise<HeadersInit> {
+  const { getSupabaseAccessToken } = await import("./supabaseClient");
   const token = await getSupabaseAccessToken();
   const base: Record<string, string> = {};
   if (extra) {
