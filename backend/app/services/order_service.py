@@ -552,19 +552,74 @@ def update_order_payment_receipt(
     return pedido
 
 
+def _fetch_items_grouped_by_order(
+    client,
+    order_rows: list[dict],
+) -> dict[str, list[dict]]:
+    """
+    Obtiene los ítems de un lote de pedidos evitando consultas N+1:
+    1. Si PostgREST ya devolvió 'pedido_items' embebidos en las filas de pedidos, los usa directo.
+    2. Caso contrario, ejecuta UNA sola consulta por lote (.in_('pedido_id', ids)).
+    """
+    grouped: dict[str, list[dict]] = {}
+    missing_ids: list[str] = []
+
+    for row in order_rows:
+        oid = str(row["id"])
+        embedded = row.get("pedido_items")
+        if isinstance(embedded, list):
+            grouped[oid] = embedded
+        else:
+            grouped[oid] = []
+            missing_ids.append(oid)
+
+    if not missing_ids:
+        return grouped
+
+    if len(missing_ids) == 1:
+        items_res = (
+            client.table("pedido_items")
+            .select("*")
+            .eq("pedido_id", missing_ids[0])
+            .execute()
+        )
+    else:
+        items_res = (
+            client.table("pedido_items")
+            .select("*")
+            .in_("pedido_id", missing_ids)
+            .execute()
+        )
+
+    items_data = getattr(items_res, "data", None)
+    if isinstance(items_data, list):
+        for item in items_data:
+            if not isinstance(item, dict):
+                continue
+            pid = str(item.get("pedido_id") or "")
+            if pid in grouped:
+                grouped[pid].append(item)
+    return grouped
+
+
 def list_memory_orders(
     local_id: Optional[str] = None,
     estado: Optional[str] = None,
     fecha: Optional[str] = None,
 ) -> list[PedidoOut]:
     """
-    Lista pedidos desde Supabase si está disponible (con fallback seguro en memoria),
-    soportando filtros opcionales por local_id, estado y fecha operativa (YYYY-MM-DD).
+    Lista pedidos desde Supabase evitando consultas N+1 (select relacional con
+    pedido_items embebidos o 1 sola consulta batch .in_('pedido_id', ids)), con
+    fallback seguro en memoria y soporte para filtros local_id, estado y fecha.
     """
     client = get_supabase_client()
     if client:
         try:
-            query = client.table("pedidos").select("*").order("numero_pedido", desc=True)
+            query = (
+                client.table("pedidos")
+                .select("*, pedido_items(*)")
+                .order("numero_pedido", desc=True)
+            )
             if estado:
                 query = query.eq("estado", estado)
             if fecha:
@@ -572,16 +627,15 @@ def list_memory_orders(
                     "created_at", f"{fecha}T23:59:59.999999-03:00"
                 )
             res = query.execute()
-            if res.data is not None:
+            rows = getattr(res, "data", None)
+            if rows is not None:
+                valid_rows = [r for r in rows if isinstance(r, dict) and r.get("id")]
+                items_by_order = _fetch_items_grouped_by_order(client, valid_rows)
                 orders: list[PedidoOut] = []
-                for row in res.data:
-                    items_res = (
-                        client.table("pedido_items")
-                        .select("*")
-                        .eq("pedido_id", row["id"])
-                        .execute()
+                for row in valid_rows:
+                    pedido_out = _row_to_pedido_out(
+                        row, items_by_order.get(str(row["id"]), [])
                     )
-                    pedido_out = _row_to_pedido_out(row, items_res.data or [])
                     if _order_matches_filters(
                         pedido_out, local_id=local_id, estado=estado, fecha=fecha
                     ):
@@ -598,38 +652,72 @@ def list_memory_orders(
     return sorted(orders, key=lambda o: o.numero_pedido, reverse=True)
 
 
-def get_order_by_id(pedido_id: str) -> Optional[PedidoOut]:
+def get_orders_by_ids(pedido_ids: list[str]) -> dict[str, PedidoOut]:
     """
-    Obtiene un pedido por ID consultando Supabase (pedidos + pedido_items)
-    cuando está disponible, con fallback seguro a _MEMORY_ORDERS.
+    Resuelve un lote de pedidos por ID en UNA sola consulta relacional (o batch)
+    a Supabase sin N+1, completando con _MEMORY_ORDERS si alguno no estuviera
+    o si Supabase falla.
     """
+    unique_ids: list[str] = []
+    seen: set[str] = set()
+    for pid in pedido_ids:
+        if pid and pid not in seen:
+            seen.add(pid)
+            unique_ids.append(pid)
+
+    if not unique_ids:
+        return {}
+
+    result: dict[str, PedidoOut] = {}
     client = get_supabase_client()
     if client:
         try:
-            res = client.table("pedidos").select("*").eq("id", pedido_id).execute()
-            rows = getattr(res, "data", None)
-            if isinstance(rows, list) and rows:
-                items_res = (
-                    client.table("pedido_items")
-                    .select("*")
-                    .eq("pedido_id", pedido_id)
+            if len(unique_ids) == 1:
+                res = (
+                    client.table("pedidos")
+                    .select("*, pedido_items(*)")
+                    .eq("id", unique_ids[0])
                     .execute()
                 )
-                items_data = getattr(items_res, "data", None)
-                pedido_out = _row_to_pedido_out(
-                    rows[0],
-                    items_data if isinstance(items_data, list) else [],
+            else:
+                res = (
+                    client.table("pedidos")
+                    .select("*, pedido_items(*)")
+                    .in_("id", unique_ids)
+                    .execute()
                 )
-                _MEMORY_ORDERS[pedido_out.id] = pedido_out
-                return pedido_out
+            rows = getattr(res, "data", None)
+            if isinstance(rows, list) and rows:
+                valid_rows = [r for r in rows if isinstance(r, dict) and r.get("id")]
+                items_by_order = _fetch_items_grouped_by_order(client, valid_rows)
+                for row in valid_rows:
+                    oid = str(row["id"])
+                    pedido_out = _row_to_pedido_out(
+                        row, items_by_order.get(oid, [])
+                    )
+                    _MEMORY_ORDERS[pedido_out.id] = pedido_out
+                    result[pedido_out.id] = pedido_out
         except Exception as exc:
             logger.warning(
-                "Fallo lectura de pedido %s en Supabase, usando memoria: %s",
-                pedido_id,
+                "Fallo lectura por lote de pedidos en Supabase, usando memoria: %s",
                 exc,
             )
 
-    return _MEMORY_ORDERS.get(pedido_id)
+    for pid in unique_ids:
+        if pid not in result and pid in _MEMORY_ORDERS:
+            result[pid] = _MEMORY_ORDERS[pid]
+
+    return result
+
+
+def get_order_by_id(pedido_id: str) -> Optional[PedidoOut]:
+    """
+    Obtiene un pedido por ID consultando Supabase (pedidos + pedido_items en una
+    consulta relacional) cuando está disponible, con fallback seguro a _MEMORY_ORDERS.
+    """
+    if not pedido_id:
+        return None
+    return get_orders_by_ids([pedido_id]).get(pedido_id)
 
 
 def get_memory_order(pedido_id: str) -> Optional[PedidoOut]:

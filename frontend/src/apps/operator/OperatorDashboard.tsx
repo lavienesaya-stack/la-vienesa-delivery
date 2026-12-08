@@ -38,6 +38,7 @@ import {
   useOrdersRealtime,
   type RealtimeConnectionStatus,
 } from "./useOrdersRealtime";
+import { ChunkErrorBoundary } from "../../components/ChunkErrorBoundary";
 
 const OrdersBoard = lazy(() =>
   import("./OrdersBoard").then((m) => ({ default: m.OrdersBoard }))
@@ -75,6 +76,12 @@ type Tab = "pedidos" | "moto" | "caja" | "config";
 const DEFAULT_ORIGIN_LOCAL_ID = "11111111-1111-1111-1111-111111111111";
 const LIVE_SAFETY_POLL_MS = 45_000;
 const FALLBACK_POLL_MS = 10_000;
+const CONFIRMED_CASH_STATES = new Set<EstadoPedido>([
+  "confirmado",
+  "en_preparacion",
+  "en_ruta",
+  "entregado",
+]);
 
 const REALTIME_STATUS_META: Record<
   RealtimeConnectionStatus,
@@ -348,15 +355,19 @@ export function OperatorDashboard({
         !p.comprobante_verificado
     );
     const entregadosHoy = pedidos.filter((p) => p.estado === "entregado");
-    const facturacionValida = pedidos
-      .filter((p) => p.estado !== "cancelado")
+    const facturacionConfirmada = pedidos
+      .filter((p) => CONFIRMED_CASH_STATES.has(p.estado))
+      .reduce((acc, p) => acc + p.total, 0);
+    const montoSinConfirmar = pedidos
+      .filter((p) => p.estado === "pendiente" || p.estado === "ajuste_stock")
       .reduce((acc, p) => acc + p.total, 0);
 
     return {
       activos: activos.length,
       pendientesComprobante: pendientesComprobante.length,
       entregadosHoy: entregadosHoy.length,
-      facturacionValida,
+      facturacionConfirmada,
+      montoSinConfirmar,
     };
   }, [pedidos]);
 
@@ -601,16 +612,24 @@ export function OperatorDashboard({
               </p>
             </div>
 
-            <div className="rounded-xl border border-stone-800 bg-stone-900/90 px-3.5 py-2.5">
+            <div
+              title="Suma solo pedidos confirmados, en preparación, en ruta y entregados (mismo criterio que Control de Caja)"
+              className="rounded-xl border border-stone-800 bg-stone-900/90 px-3.5 py-2.5"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-stone-400">
-                  Facturación turno
+                  Facturación confirmada
                 </span>
                 <CheckCircle2 className="h-3.5 w-3.5 text-sky-400" />
               </div>
               <p className="mt-1 font-mono text-xl font-black text-amber-300">
-                {formatARS(metricasTurno.facturacionValida)}
+                {formatARS(metricasTurno.facturacionConfirmada)}
               </p>
+              {metricasTurno.montoSinConfirmar > 0 && (
+                <p className="mt-0.5 truncate text-[10px] font-semibold text-stone-400">
+                  +{formatARS(metricasTurno.montoSinConfirmar)} sin confirmar
+                </p>
+              )}
             </div>
           </div>
 
@@ -701,52 +720,58 @@ export function OperatorDashboard({
         </div>
       )}
 
-      {/* Módulos operativos (carga diferida por pestaña) */}
-      <Suspense fallback={<OperatorModuleFallback />}>
-        {tab === "pedidos" && (
-          <OrdersBoard
-            pedidos={pedidos}
-            loading={loadingPedidos}
-            onRefresh={() => {
-              void fetchPedidos({ force: true });
-            }}
-            onAdjustStock={handleAdjustStock}
-            onUpdateStatus={handleUpdateStatus}
-            onUpdateComprobante={handleUpdateComprobante}
-          />
-        )}
+      {/* Módulos operativos (carga diferida por pestaña con ErrorBoundary) */}
+      <ChunkErrorBoundary
+        contextLabel="el módulo operativo"
+        resetKey={tab}
+        compact
+      >
+        <Suspense fallback={<OperatorModuleFallback />}>
+          {tab === "pedidos" && (
+            <OrdersBoard
+              pedidos={pedidos}
+              loading={loadingPedidos}
+              onRefresh={() => {
+                void fetchPedidos({ force: true });
+              }}
+              onAdjustStock={handleAdjustStock}
+              onUpdateStatus={handleUpdateStatus}
+              onUpdateComprobante={handleUpdateComprobante}
+            />
+          )}
 
-        {tab === "moto" && (
-          <MotoDispatchPanel
-            localId={effectiveLocalId}
-            pedidos={pedidos}
-            onRouteCreated={() => {
-              void fetchPedidos({ force: true });
-            }}
-          />
-        )}
+          {tab === "moto" && (
+            <MotoDispatchPanel
+              localId={effectiveLocalId}
+              pedidos={pedidos}
+              onRouteCreated={() => {
+                void fetchPedidos({ force: true });
+              }}
+            />
+          )}
 
-        {tab === "caja" && (
-          <DailyCashClosePanel
-            localId={effectiveLocalId}
-            pedidos={pedidos}
-            operatorEmail={userEmail}
-            onUpdateComprobante={handleUpdateComprobante}
-          />
-        )}
+          {tab === "caja" && (
+            <DailyCashClosePanel
+              localId={selectedLocalId}
+              pedidos={pedidos}
+              operatorEmail={userEmail}
+              onUpdateComprobante={handleUpdateComprobante}
+            />
+          )}
 
-        {tab === "config" && (
-          <AdminConfigCatalogPanel
-            locales={locales}
-            onCatalogUpdated={() => {
-              api
-                .listarLocales()
-                .then((data) => setLocales(data))
-                .catch(() => {});
-            }}
-          />
-        )}
-      </Suspense>
+          {tab === "config" && (
+            <AdminConfigCatalogPanel
+              locales={locales}
+              onCatalogUpdated={() => {
+                api
+                  .listarLocales()
+                  .then((data) => setLocales(data))
+                  .catch(() => {});
+              }}
+            />
+          )}
+        </Suspense>
+      </ChunkErrorBoundary>
     </div>
   );
 }

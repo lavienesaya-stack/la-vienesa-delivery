@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { Loader2 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
+import { ChunkErrorBoundary } from "../../components/ChunkErrorBoundary";
 
 const OperatorLogin = lazy(() =>
   import("./OperatorLogin").then((m) => ({ default: m.OperatorLogin }))
@@ -93,19 +94,23 @@ export function OperatorAuthGuard() {
 
   if (!session) {
     return (
-      <Suspense fallback={<AuthGuardFallback label="Cargando acceso de operadores..." />}>
-        <OperatorLogin authNotice={authNotice} />
-      </Suspense>
+      <ChunkErrorBoundary contextLabel="el acceso de operadores">
+        <Suspense fallback={<AuthGuardFallback label="Cargando acceso de operadores..." />}>
+          <OperatorLogin authNotice={authNotice} />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
   return (
-    <Suspense fallback={<AuthGuardFallback label="Cargando Centro de Operaciones..." />}>
-      <OperatorDashboard
-        userEmail={session.user.email}
-        onSignOut={handleSignOut}
-        onAuthError={handleAuthError}
-      />
-    </Suspense>
+    <ChunkErrorBoundary contextLabel="el Centro de Operaciones">
+      <Suspense fallback={<AuthGuardFallback label="Cargando Centro de Operaciones..." />}>
+        <OperatorDashboard
+          userEmail={session.user.email}
+          onSignOut={handleSignOut}
+          onAuthError={handleAuthError}
+        />
+      </Suspense>
+    </ChunkErrorBoundary>
   );
 }

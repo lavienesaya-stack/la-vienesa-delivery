@@ -19,8 +19,8 @@ from app.schemas.operaciones import (
 )
 from app.schemas.pedido import PedidoItemOut, PedidoOut
 from app.services import order_service
-from app.services.catalog_service import _ALIAS_TO_CODE, RESTOBAR_ID, resolve_business_unit
-from app.services.order_service import get_order_by_id, list_memory_orders
+from app.services.catalog_service import _ALIAS_TO_CODE, resolve_business_unit
+from app.services.order_service import get_orders_by_ids, list_memory_orders
 from app.services.whatsapp_service import build_whatsapp_moto_route
 
 logger = logging.getLogger(__name__)
@@ -205,8 +205,10 @@ def create_moto_route(payload: ComandaRutaCreateRequest) -> ComandaRutaOut:
     selected_orders: list[PedidoOut] = []
     total_efectivo = 0.0
 
+    orders_map = get_orders_by_ids(payload.pedido_ids)
+
     for idx, pedido_id in enumerate(payload.pedido_ids, start=1):
-        pedido = get_order_by_id(pedido_id)
+        pedido = orders_map.get(pedido_id)
         if not pedido:
             raise ValueError(f"Pedido {pedido_id} no encontrado.")
         if pedido.estado not in DISPATCH_ALLOWED_STATES:
@@ -272,40 +274,102 @@ def _route_matches_local(
     return False
 
 
+def _fetch_paradas_grouped_by_route(
+    client: Any,
+    route_rows: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    """
+    Obtiene las paradas de un lote de comandas evitando consultas N+1:
+    1. Si PostgREST devolvió 'comanda_paradas' embebidas, las ordena por orden_entrega.
+    2. Caso contrario, ejecuta UNA sola consulta por lote (.in_('comanda_id', ids)).
+    """
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    missing_ids: list[str] = []
+
+    for row in route_rows:
+        cid = str(row["id"])
+        embedded = row.get("comanda_paradas")
+        if isinstance(embedded, list):
+            grouped[cid] = sorted(
+                [p for p in embedded if isinstance(p, dict)],
+                key=lambda p: int(p.get("orden_entrega", 0)),
+            )
+        else:
+            grouped[cid] = []
+            missing_ids.append(cid)
+
+    if not missing_ids:
+        return grouped
+
+    if len(missing_ids) == 1:
+        paradas_res = (
+            client.table("comanda_paradas")
+            .select("*")
+            .eq("comanda_id", missing_ids[0])
+            .order("orden_entrega")
+            .execute()
+        )
+    else:
+        paradas_res = (
+            client.table("comanda_paradas")
+            .select("*")
+            .in_("comanda_id", missing_ids)
+            .order("orden_entrega")
+            .execute()
+        )
+
+    paradas_data = getattr(paradas_res, "data", None)
+    if isinstance(paradas_data, list):
+        for p_row in paradas_data:
+            if not isinstance(p_row, dict):
+                continue
+            cid = str(p_row.get("comanda_id") or "")
+            if cid in grouped:
+                grouped[cid].append(p_row)
+        for cid in missing_ids:
+            grouped[cid].sort(key=lambda p: int(p.get("orden_entrega", 0)))
+
+    return grouped
+
+
 def list_moto_routes(local_id: Optional[str] = None) -> list[ComandaRutaOut]:
     """
     Lista comandas de ruta para moto leyendo desde comandas_ruta + comanda_paradas
-    en Supabase, con fallback seguro a _MEMORY_ROUTES.
+    en Supabase sin consultas N+1 (select relacional / batch por lotes + carga por
+    lote de pedidos), con fallback seguro a _MEMORY_ROUTES.
     """
     client = get_supabase_client()
     if client:
         try:
             res = (
                 client.table("comandas_ruta")
-                .select("*")
+                .select("*, comanda_paradas(*)")
                 .order("created_at", desc=True)
                 .execute()
             )
             rows = getattr(res, "data", None)
             if isinstance(rows, list):
+                valid_rows = [r for r in rows if isinstance(r, dict) and r.get("id")]
+                paradas_by_route = _fetch_paradas_grouped_by_route(client, valid_rows)
+
+                all_pedido_ids = [
+                    str(p_row["pedido_id"])
+                    for p_list in paradas_by_route.values()
+                    for p_row in p_list
+                    if p_row.get("pedido_id")
+                ]
+                orders_by_id = get_orders_by_ids(all_pedido_ids)
+
                 routes: list[ComandaRutaOut] = []
-                for row in rows:
+                for row in valid_rows:
                     comanda_id = str(row["id"])
-                    paradas_res = (
-                        client.table("comanda_paradas")
-                        .select("*")
-                        .eq("comanda_id", comanda_id)
-                        .order("orden_entrega")
-                        .execute()
-                    )
-                    paradas_rows = getattr(paradas_res, "data", None)
-                    paradas_list = paradas_rows if isinstance(paradas_rows, list) else []
+                    paradas_list = paradas_by_route.get(comanda_id, [])
                     paradas_out: list[ParadaComandaOut] = []
                     route_orders: list[PedidoOut] = []
 
                     for p_row in paradas_list:
                         pedido_id = str(p_row["pedido_id"])
-                        pedido = get_order_by_id(pedido_id)
+                        pedido = orders_by_id.get(pedido_id)
                         if pedido is not None:
                             route_orders.append(pedido)
                             parada = ParadaComandaOut(
@@ -463,29 +527,43 @@ def _compute_order_cash_contribution(
     return productos_local, 0.0, productos_local
 
 
-def _resolve_cash_db_local_id(local_id: Optional[str], client: Any = None) -> str:
+def _resolve_cash_scope(local_id: Optional[str]) -> tuple[str, Optional[str]]:
     """
-    Resuelve el UUID de local válido en public.locales para cierres_caja_diario.
-    Si local_id es 'ALL'/'TODOS'/None, resuelve a una unidad válida para respetar la FK.
+    Determina el alcance del cierre de caja en public.cierres_caja_diario (migración 012):
+    - ('GLOBAL', None) cuando local_id es None / 'ALL' / 'TODOS'.
+    - ('LOCAL', <uuid_local>) cuando corresponde a una unidad de negocio específica.
     """
-    if local_id and local_id.upper() not in ("ALL", "TODOS"):
-        target_id, _ = _resolve_target_unit_id_and_code(local_id)
-        return target_id
+    if not local_id or local_id.strip().upper() in ("ALL", "TODOS"):
+        return "GLOBAL", None
+    target_id, _ = _resolve_target_unit_id_and_code(local_id)
+    return "LOCAL", target_id
 
-    if client:
-        try:
-            res = client.table("locales").select("id").eq("activo", True).execute()
-            rows = getattr(res, "data", None)
-            if isinstance(rows, list) and rows:
-                ids = [str(r["id"]) for r in rows if isinstance(r, dict) and r.get("id")]
-                if RESTOBAR_ID in ids:
-                    return RESTOBAR_ID
-                if ids:
-                    return ids[0]
-        except Exception as exc:
-            logger.warning("No se pudo resolver local por defecto en Supabase: %s", exc)
 
-    return RESTOBAR_ID
+def _cash_memory_key(local_id: Optional[str], fecha_operativa: str) -> tuple[str, str]:
+    alcance, db_local_id = _resolve_cash_scope(local_id)
+    scope_key = "GLOBAL" if alcance == "GLOBAL" else f"LOCAL:{db_local_id}"
+    return (scope_key, fecha_operativa)
+
+
+def _fetch_cash_close_row(
+    client: Any,
+    alcance: str,
+    db_local_id: Optional[str],
+    fecha_operativa: str,
+) -> Optional[dict[str, Any]]:
+    query = (
+        client.table("cierres_caja_diario")
+        .select("*")
+        .eq("alcance", alcance)
+        .eq("fecha_operativa", fecha_operativa)
+    )
+    if alcance == "LOCAL" and db_local_id is not None:
+        query = query.eq("local_id", db_local_id)
+    res = query.execute()
+    rows = getattr(res, "data", None)
+    if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+        return rows[0]
+    return None
 
 
 def calculate_daily_cash_close(
@@ -541,32 +619,28 @@ def calculate_daily_cash_close(
 
     if not cerrar:
         found_closed_in_db = False
+        alcance, db_local_id = _resolve_cash_scope(local_id)
         client = get_supabase_client()
         if client:
             try:
-                db_local_id = _resolve_cash_db_local_id(local_id, client)
-                res = (
-                    client.table("cierres_caja_diario")
-                    .select("*")
-                    .eq("local_id", db_local_id)
-                    .eq("fecha_operativa", fecha_operativa)
-                    .execute()
+                cierre_row = _fetch_cash_close_row(
+                    client,
+                    alcance=alcance,
+                    db_local_id=db_local_id,
+                    fecha_operativa=fecha_operativa,
                 )
-                rows = getattr(res, "data", None)
-                if isinstance(rows, list) and rows:
-                    cierre_row = rows[0]
-                    if isinstance(cierre_row, dict) and cierre_row.get("estado") == "cerrada":
-                        found_closed_in_db = True
-                        estado = "cerrada"
-                        if cierre_row.get("total_efectivo_real") is not None:
-                            efectivo_real = float(cierre_row["total_efectivo_real"])
-                        if cierre_row.get("observaciones"):
-                            obs_final = str(cierre_row["observaciones"])
+                if cierre_row and cierre_row.get("estado") == "cerrada":
+                    found_closed_in_db = True
+                    estado = "cerrada"
+                    if cierre_row.get("total_efectivo_real") is not None:
+                        efectivo_real = float(cierre_row["total_efectivo_real"])
+                    if cierre_row.get("observaciones"):
+                        obs_final = str(cierre_row["observaciones"])
             except Exception as exc:
                 logger.warning("No se pudo consultar cierre de caja en Supabase: %s", exc)
 
         if not found_closed_in_db:
-            mem_key = (local_id or "ALL", fecha_operativa)
+            mem_key = _cash_memory_key(local_id, fecha_operativa)
             mem_cierre = _MEMORY_CASH_CLOSES.get(mem_key)
             if mem_cierre and mem_cierre.get("estado") == "cerrada":
                 estado = "cerrada"
@@ -601,7 +675,10 @@ def close_daily_cash(payload: CierreCajaRequest) -> CierreCajaOut:
         observaciones=payload.observaciones,
         cerrar=True,
     )
-    _MEMORY_CASH_CLOSES[(payload.local_id or "ALL", payload.fecha_operativa)] = {
+    alcance, db_local_id = _resolve_cash_scope(payload.local_id)
+    _MEMORY_CASH_CLOSES[_cash_memory_key(payload.local_id, payload.fecha_operativa)] = {
+        "alcance": alcance,
+        "local_id": db_local_id,
         "estado": "cerrada",
         "total_efectivo_real": cierre.total_efectivo_real,
         "observaciones": payload.observaciones,
@@ -609,28 +686,37 @@ def close_daily_cash(payload: CierreCajaRequest) -> CierreCajaOut:
     client = get_supabase_client()
     if client:
         try:
-            db_local_id = _resolve_cash_db_local_id(payload.local_id, client)
-            client.table("cierres_caja_diario").upsert(
-                {
-                    "local_id": db_local_id,
-                    "fecha_operativa": payload.fecha_operativa,
-                    "estado": "cerrada",
-                    "operador_cierre": payload.operador_cierre,
-                    "cantidad_entregados": cierre.cantidad_entregados,
-                    "total_ventas_brutas": cierre.total_ventas_brutas,
-                    "total_facturacion_productos": cierre.total_facturacion_productos,
-                    "total_envios": cierre.total_envios,
-                    "total_efectivo_esperado": cierre.total_efectivo_esperado,
-                    "total_efectivo_real": cierre.total_efectivo_real,
-                    "total_transferencias": cierre.total_transferencias,
-                    "transferencias_verificadas": cierre.transferencias_verificadas,
-                    "transferencias_pendientes": cierre.transferencias_pendientes,
-                    "total_digital": cierre.total_digital,
-                    "observaciones": payload.observaciones,
-                    "cerrado_at": datetime.now(ARG_TZ).isoformat(),
-                },
-                on_conflict="local_id,fecha_operativa",
-            ).execute()
+            row = {
+                "alcance": alcance,
+                "local_id": db_local_id,
+                "fecha_operativa": payload.fecha_operativa,
+                "estado": "cerrada",
+                "operador_cierre": payload.operador_cierre,
+                "cantidad_entregados": cierre.cantidad_entregados,
+                "total_ventas_brutas": cierre.total_ventas_brutas,
+                "total_facturacion_productos": cierre.total_facturacion_productos,
+                "total_envios": cierre.total_envios,
+                "total_efectivo_esperado": cierre.total_efectivo_esperado,
+                "total_efectivo_real": cierre.total_efectivo_real,
+                "total_transferencias": cierre.total_transferencias,
+                "transferencias_verificadas": cierre.transferencias_verificadas,
+                "transferencias_pendientes": cierre.transferencias_pendientes,
+                "total_digital": cierre.total_digital,
+                "observaciones": payload.observaciones,
+                "cerrado_at": datetime.now(ARG_TZ).isoformat(),
+            }
+            existing = _fetch_cash_close_row(
+                client,
+                alcance=alcance,
+                db_local_id=db_local_id,
+                fecha_operativa=payload.fecha_operativa,
+            )
+            if existing and existing.get("id"):
+                client.table("cierres_caja_diario").update(row).eq(
+                    "id", existing["id"]
+                ).execute()
+            else:
+                client.table("cierres_caja_diario").insert(row).execute()
         except Exception as exc:
             logger.warning("No se pudo persistir cierre de caja en Supabase: %s", exc)
     return cierre

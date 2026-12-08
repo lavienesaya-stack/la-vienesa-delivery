@@ -915,3 +915,45 @@ BEGIN
         END IF;
     END IF;
 END $$;
+
+-- ============================================================================
+-- 012_cierres_caja_alcance_global.sql
+-- Permite distinguir cierres de caja GLOBALES (alcance='GLOBAL', local_id NULL)
+-- de cierres POR LOCAL (alcance='LOCAL', local_id NOT NULL), evitando colisión
+-- entre cierre global ('ALL') y cierre individual de RESTOBAR.
+-- ============================================================================
+
+ALTER TABLE public.cierres_caja_diario
+    ADD COLUMN IF NOT EXISTS alcance VARCHAR(15) NOT NULL DEFAULT 'LOCAL';
+
+ALTER TABLE public.cierres_caja_diario
+    ALTER COLUMN local_id DROP NOT NULL;
+
+ALTER TABLE public.cierres_caja_diario
+    DROP CONSTRAINT IF EXISTS chk_cierres_caja_alcance;
+ALTER TABLE public.cierres_caja_diario
+    ADD CONSTRAINT chk_cierres_caja_alcance
+    CHECK (alcance IN ('GLOBAL', 'LOCAL'));
+
+ALTER TABLE public.cierres_caja_diario
+    DROP CONSTRAINT IF EXISTS chk_cierres_caja_alcance_local;
+ALTER TABLE public.cierres_caja_diario
+    ADD CONSTRAINT chk_cierres_caja_alcance_local
+    CHECK (
+        (alcance = 'GLOBAL' AND local_id IS NULL)
+        OR (alcance = 'LOCAL' AND local_id IS NOT NULL)
+    );
+
+ALTER TABLE public.cierres_caja_diario
+    DROP CONSTRAINT IF EXISTS cierres_caja_diario_local_id_fecha_operativa_key;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_cierres_caja_global_fecha
+    ON public.cierres_caja_diario (fecha_operativa)
+    WHERE alcance = 'GLOBAL';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_cierres_caja_local_fecha
+    ON public.cierres_caja_diario (local_id, fecha_operativa)
+    WHERE alcance = 'LOCAL';
+
+CREATE INDEX IF NOT EXISTS idx_cierres_caja_alcance_fecha
+    ON public.cierres_caja_diario (alcance, fecha_operativa DESC, local_id);

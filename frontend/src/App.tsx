@@ -2,6 +2,7 @@ import { Suspense, lazy } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { CustomerApp } from "./apps/customer/CustomerApp";
+import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
 
 const OperatorAuthGuard = lazy(() =>
   import("./apps/operator/OperatorAuthGuard").then((m) => ({
@@ -24,9 +25,11 @@ function OperatorRouteFallback() {
 
 export function App() {
   const operatorRouteElement = (
-    <Suspense fallback={<OperatorRouteFallback />}>
-      <OperatorAuthGuard />
-    </Suspense>
+    <ChunkErrorBoundary contextLabel="el Centro de Operaciones">
+      <Suspense fallback={<OperatorRouteFallback />}>
+        <OperatorAuthGuard />
+      </Suspense>
+    </ChunkErrorBoundary>
   );
 
   return (

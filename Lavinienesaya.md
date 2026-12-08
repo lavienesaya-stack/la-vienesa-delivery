@@ -1,6 +1,6 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Última actualización verificada:** 8 de diciembre de 2026 (sobre commit `688756a` desplegado en `origin/main`).  
+> **Última actualización verificada:** 8 de diciembre de 2026 (4 ítems de Prioridad Alta resueltos: sin `N+1`, migración `012` caja global/local aplicada en producción, compresión de imágenes en Bloque C, KPI confirmada y `ChunkErrorBoundary`).  
 > **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
@@ -20,14 +20,14 @@
   - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - **Base de Datos, Auth, Realtime y Storage (Supabase):**
   - Proyecto: `https://odefropefuoiqkqtfgbo.supabase.co`.
-  - **11 migraciones SQL versionadas** (`001` a `011`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `011_realtime_pedidos.sql` inclusive, ya aplicada y verificada en producción).
-  - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos (con Realtime en `supabase_realtime`), ítems, auditoría, comandas de ruta, cierres de caja y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
+  - **12 migraciones SQL versionadas** (`001` a `012`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `012_cierres_caja_alcance_global.sql` inclusive, ya aplicada y verificada en producción).
+  - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos (con Realtime en `supabase_realtime` y lecturas relacionales/batch sin `N+1`), ítems, auditoría, comandas de ruta, cierres de caja (con alcance `GLOBAL` vs `LOCAL` sin colisión) y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
 - **Estado de calidad y auditoría productiva verificados (08/12/2026):**
-  - **Backend (`pytest -v`):** **61/61 tests aprobados** en `20.09s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
-  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `3.57s` (`1646` módulos transformados):
-    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-UE4Iw0uk.js` **`244.13 kB`** (**`76.48 kB` gzip**) — reducción de **-59.6%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
-    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` (`41.40 kB`), `OrdersBoard` (`22.80 kB`), `OperatorDashboard` + `useOrdersRealtime` (`22.49 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.21 kB`), `OperatorLogin` (`7.13 kB`), `OperatorAuthGuard` (`2.05 kB`).
-  - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 11 migraciones (`001`–`011`), 14 tablas con RLS, 12 políticas RLS, publicación `supabase_realtime` sobre `public.pedidos` y bucket público `productos-fotos` verificados en producción.
+  - **Backend (`pytest -v`):** **64/64 tests aprobados** en `16.79s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
+  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `3.87s` (`1648` módulos transformados):
+    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-DuSTULC-.js` **`247.26 kB`** (**`77.34 kB` gzip**) — reducción de **-59.1%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
+    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` + `imageCompression` (`44.92 kB`), `OperatorDashboard` + `useOrdersRealtime` (`23.00 kB`), `OrdersBoard` (`22.76 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.17 kB`), `OperatorLogin` (`7.13 kB`), `OperatorAuthGuard` (`2.18 kB`).
+  - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 12 migraciones (`001`–`012`), 14 tablas con RLS, 12 políticas RLS, publicación `supabase_realtime` sobre `public.pedidos`, índices únicos parciales `uq_cierres_caja_global_fecha` / `uq_cierres_caja_local_fecha` y bucket público `productos-fotos` verificados en producción.
 
 ---
 
@@ -51,6 +51,7 @@ Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits cla
 | `de0a747` | **Regla de negocio operativa crítica:** confirmar comprobante pasa automáticamente el pedido a `confirmado`, y **solo pedidos confirmados** habilitan el despacho en **Comanda Moto** y contabilizan en **Control de Caja**. |
 | `e88d3d2` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
 | `688756a` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
+| `08/12/2026` | **Cierre de los 4 ítems de Prioridad Alta (`012_cierres_caja_alcance_global.sql`):** eliminación de consultas `N+1` en `order_service` y `operations_service` (`select("*, pedido_items(*)")` / batch `.in_()`), separación de cierres de caja `GLOBAL` vs `LOCAL` con índices únicos parciales, compresión automática de fotos `<canvas>` (`<= 1200px`, WebP/JPEG `<= 1.2 MB`) en Bloque C, alineación de KPI `Facturación confirmada` con `CONFIRMED_CASH_STATES` y `ChunkErrorBoundary` en todos los `<Suspense>`. |
 
 ---
 
@@ -228,8 +229,10 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 ### 5.3 Frontend React (`d:\LAVIENESAYA\frontend\src\`)
 
 #### Infraestructura Compartida
-- `App.tsx`: `BrowserRouter` con carga directa de `CustomerApp` en `/` (`*`) y carga diferida (`React.lazy` + `Suspense`) de `OperatorAuthGuard` para `/operaciones` y `/operaciones/*`.
+- `App.tsx`: `BrowserRouter` con carga directa de `CustomerApp` en `/` (`*`) y carga diferida (`React.lazy` + `Suspense` envuelta en `ChunkErrorBoundary`) de `OperatorAuthGuard` para `/operaciones` y `/operaciones/*`.
+- `components/ChunkErrorBoundary.tsx`: `ErrorBoundary` dedicado a chunks diferidos tras redeploys en Vercel, con detección de `ChunkLoadError`, botón **"Recargar página"**, opción **"Reintentar"** y soporte de `resetKey`.
 - `lib/supabaseClient.ts`: cliente Supabase Auth singleton + `getSupabaseAccessToken()` con caché en memoria (`cachedAccessToken`) y sincronización automática del JWT hacia WebSockets (`supabase.realtime.setAuth()`); empaquetado en chunk separado (`supabaseClient-*.js`) que no se descarga en `/`.
+- `lib/imageCompression.ts`: validación de MIME/peso y compresión/redimensionado en navegador vía `<canvas>` (`<= 1200px`, objetivo `<= 1.2 MB` en WebP/JPEG, techo `3.5 MB`) para evitar errores `413` en Vercel; empaquetado únicamente en el chunk diferido de `AdminConfigCatalogPanel`.
 - `lib/api.ts`: cliente HTTP tipado (público + autenticado con Bearer), carga dinámica (`await import("./supabaseClient")`) dentro de `authHeaders()` para no arrastrar `@supabase/supabase-js` a la app pública, manejo centralizado de `ApiError` y `AUTH_ERROR_EVENT`, fallback de geocodificación Nominatim/heurística local y helper `formatARS`.
 - `types/domain.ts`: interfaces TypeScript completas alineadas con los schemas FastAPI.
 
@@ -251,7 +254,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 - `OperatorDashboard.tsx`:
   - Cabecera oscura de escritorio con logo, email del operador y botón *Cerrar sesión*, selector de unidad de negocio (`ALL` o local individual), indicador de estado Realtime (`En vivo` / `Conectando...` / `Respaldo (10s)` / `Pausado`), toggle `Auto-actualizar`, botón `Sonido ON/OFF` (doble tono `880 Hz → 1174.66 Hz` vía Web Audio API) y tarjeta pulsante `+{N} NUEVO` clicable.
   - Deduplicación de requests en vuelo (`inFlightRef` + `pendingRefreshRef` + `requestSeqRef`) y polling inteligente (`45s` de respaldo silencioso cuando Realtime está `En vivo`, `10s` automáticos si cae a `Respaldo`).
-  - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación turno*) y navegación por 4 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4`, cargando cada módulo bajo demanda con `React.lazy` + `Suspense`.
+  - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación confirmada* alineada con `CONFIRMED_CASH_STATES` + subtítulo de monto sin confirmar) y navegación por 4 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4`, cargando cada módulo bajo demanda con `ChunkErrorBoundary` + `React.lazy` + `Suspense`. Pasa `selectedLocalId` (`ALL` o unidad) a `DailyCashClosePanel` para operar cierres `GLOBAL` o `LOCAL`.
 - `OrdersBoard.tsx` (594 líneas): bandeja densa con filtros por estado, buscador por `#pedido`/cliente/calle/teléfono, ítems agrupados por unidad para coordinar telefónicamente, selector de demora (`25/35/45/60` min) + envío WhatsApp, verificación de comprobante con nota editable (que al confirmar pasa el pedido a `confirmado`), avance rápido de estado y apertura de ajuste de stock.
 - `StockAdjustmentModal.tsx`: edición rápida por faltante de stock con recálculo en vivo y regeneración de resumen WhatsApp para avisar al cliente.
 - `MotoDispatchPanel.tsx` (739 líneas):
@@ -263,14 +266,14 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 - `AdminConfigCatalogPanel.tsx` (1732 líneas):
   - **Bloque A:** edición en vivo de Alias, CBU, Titular, WhatsApp de operaciones y tarifas de envío dentro/fuera de perímetro.
   - **Bloque B:** edición de horarios de apertura, cierre, corte de cocina y estado activo por cada una de las 3 unidades.
-  - **Bloque C:** gestor completo de catálogo por comercio con buscador, alta de productos, edición inline, activación/desactivación, eliminación y **carga directa de foto de producto** (subida de archivo a Supabase Storage o pegado de URL con previsualización en miniatura).
+  - **Bloque C:** gestor completo de catálogo por comercio con buscador, alta de productos, edición inline, activación/desactivación, eliminación y **carga directa de foto de producto** con validación y compresión automática previa en navegador (`prepareProductImageForUpload`, `<= 1200px` / `<= 1.2 MB` WebP/JPEG) antes de subir a Supabase Storage.
 - `orderUtils.ts`: constantes de orden operativo, etiquetas de estados, agrupación por unidad y helpers de enlaces WhatsApp.
 
 ---
 
 ## 6. Conformación de Base de Datos y Storage (Supabase)
 
-Todas las migraciones (`001` a `011`) están consolidadas en `supabase/setup_completo_sql_editor.sql`.
+Todas las migraciones (`001` a `012`) están consolidadas en `supabase/setup_completo_sql_editor.sql`.
 
 ### 6.1 Tablas Activas (14 tablas en `public`)
 - **Núcleo compartido (escalable a salón/depósito):**
@@ -287,7 +290,7 @@ Todas las migraciones (`001` a `011`) están consolidadas en `supabase/setup_com
   10. `pedido_items` (incluye `local_id` y `unidad_negocio_codigo` indexados en `005`/`008`, `subtotal_item` generado automáticamente).
   11. `pedido_eventos_auditoria` (bitácora JSONB de creación, cambios de estado, ajustes de stock, comprobantes y asignación a ruta).
   12. `comandas_ruta` (extendida en `008` con `pasos_retiro_json JSONB` y `resumen_whatsapp_moto TEXT`) y `comanda_paradas` (`UNIQUE(pedido_id)`).
-  13. `cierres_caja_diario` (`UNIQUE(local_id, fecha_operativa)`, extendida en `008` con `cantidad_entregados`, `total_facturacion_productos`, `transferencias_verificadas`, `transferencias_pendientes`).
+  13. `cierres_caja_diario` (extendida en `008` con métricas operativas y en `012` con `alcance IN ('GLOBAL', 'LOCAL')`, `local_id` nullable para `GLOBAL` e índices únicos parciales `uq_cierres_caja_global_fecha` y `uq_cierres_caja_local_fecha`).
 - **Configuración y Seguridad:**
   14. `configuracion_sistema` (`007`, singleton `codigo = 'DEFAULT'`, lectura pública por RLS).
   15. `operadores_autorizados` (`009`, vinculada a `auth.users(id)` y `email`, roles `admin`/`operador`/`supervisor`).
@@ -306,29 +309,16 @@ Todas las migraciones (`001` a `011`) están consolidadas en `supabase/setup_com
 
 Relevamiento directo sobre el código actual (diciembre 2026):
 
-1. **Consultas `N+1` a Supabase al listar pedidos y comandas:**
-   - En `backend/app/services/order_service.py` (`list_memory_orders`), por cada fila devuelta de `pedidos` se dispara una consulta separada a `pedido_items`. Como el Centro de Operaciones hace polling cada **10 segundos**, cuando haya decenas de pedidos diarios generará cientos de queries/minuto y mayor latencia en Serverless.
-   - Lo mismo ocurre en `operations_service.py` (`list_moto_routes`), que consulta `comanda_paradas` por cada comanda y `get_order_by_id` por cada parada.
-   - *Solución recomendada:* usar selects relacionales de PostgREST (`select("*, pedido_items(*)")`) o batch `.in_("pedido_id", ids)`.
-2. **Colisión potencial de clave en `cierres_caja_diario` al cerrar caja global (`ALL`):**
-   - En `operations_service.py` (`_resolve_cash_db_local_id`), cuando el operador consulta o cierra caja con `local_id = "ALL"`, el servicio resuelve el UUID a `RESTOBAR_ID` para satisfacer la FK `NOT NULL` de `cierres_caja_diario.local_id`. Debido a la restricción `UNIQUE (local_id, fecha_operativa)`, cerrar la caja global (`ALL`) sobrescribiría el registro de cierre individual de `RESTOBAR` del mismo día (y viceversa).
-   - *Solución recomendada:* permitir `local_id NULL` para cierres globales (con índice único parcial) o agregar un campo `alcance` (`GLOBAL` vs `LOCAL`) / local virtual `CENTRO_OPERACIONES`.
-3. **Manejo de errores en chunks diferidos tras redeploys (`ErrorBoundary`):**
-   - El code-splitting ya redujo el chunk inicial de `/` de `604.04 kB` a `244.13 kB` (`0` warnings de Vite). Como endurecimiento adicional, conviene envolver los `<Suspense>` en un `ErrorBoundary` que ofrezca recargar la página si cambia el hash de un chunk durante una sesión abierta tras un nuevo deploy en Vercel.
-4. **Inconsistencia menor en métrica "Facturación turno" del header del Operador:**
-   - En `OperatorDashboard.tsx`, `metricasTurno.facturacionValida` suma todos los pedidos con `estado !== "cancelado"` (incluyendo `pendiente` sin comprobante confirmado), mientras que `DailyCashClosePanel` y el backend (`CONFIRMED_CASH_STATES`) excluyen `pendiente` y `ajuste_stock` hasta confirmar comprobante. Conviene alinear esa métrica del header o etiquetarla explícitamente como *"Pedidos brutos (incl. pendientes)"*.
-5. **Naturaleza efímera del estado en memoria en Vercel Serverless:**
-   - Aunque la persistencia real en Supabase ya cubre casi toda la operación, las estructuras `_MEMORY_ORDERS`, `_MEMORY_ROUTES`, `_MEMORY_SYSTEM_CONFIG` y `_MEMORY_PRODUCTS` no se comparten entre instancias serverless ni sobreviven a un cold start. Cualquier fallo transitorio de escritura en Supabase que caiga silenciosamente en `logger.warning` podría generar divergencia visual temporal. Además, `resolve_business_unit()` en `catalog_service.py` aún consulta `get_default_locales()` con UUIDs fijos (`1111...`, `2222...`, `3333...`) como primer paso; conviene mantener alineados esos UUIDs o resolverlos desde los locales cacheados de Supabase.
-6. **Límite de payload HTTP en Vercel Serverless para subida de fotos:**
-   - `admin_service.py` admite imágenes de hasta `3.5 MB`, mientras que Vercel Functions tiene un límite estricto de cuerpo HTTP de `4.5 MB`. Una foto cruda de celular de `5–8 MB` fallará con `413` en plataforma antes de llegar a FastAPI; conviene validar `file.size <= 3.5 MB` o comprimir/redimensionar en cliente (`canvas` → WebP/JPEG `<= 1.2 MB`) antes de subir.
-7. **Precisión del polígono de Saladillo y geocodificación Nominatim:**
+1. **Naturaleza efímera del estado en memoria en Vercel Serverless:**
+   - Aunque la persistencia real en Supabase ya cubre toda la operación (sin consultas `N+1` ni colisiones en `cierres_caja_diario`), las estructuras `_MEMORY_ORDERS`, `_MEMORY_ROUTES`, `_MEMORY_SYSTEM_CONFIG` y `_MEMORY_PRODUCTS` no se comparten entre instancias serverless ni sobreviven a un cold start. Cualquier fallo transitorio de escritura en Supabase que caiga silenciosamente en `logger.warning` podría generar divergencia visual temporal. Además, `resolve_business_unit()` en `catalog_service.py` aún consulta `get_default_locales()` con UUIDs fijos (`1111...`, `2222...`, `3333...`) como primer paso; conviene mantener alineados esos UUIDs o resolverlos desde los locales cacheados de Supabase.
+2. **Precisión del polígono de Saladillo y geocodificación Nominatim:**
    - `SALADILLO_PERIMETER_POLYGON` sigue siendo un rectángulo aproximado (`-59.7935..-59.7635`, `-35.6275..-35.6495`) en lugar de la traza georreferenciada exacta de Dellatorre, Arrospide, M. Ledesma y Tomás Lissalde.
    - Nominatim público tiene rate limit estricto (1 req/seg) y existen dos lógicas de geocodificación fallback paralelas (en `zone_service.py` y en `frontend/src/lib/api.ts`).
-8. **Documentación y nombres menores pendientes de limpieza:**
-   - `README.md` está desactualizado (solo menciona migraciones `001–004` y no documenta el deploy unificado en Vercel, auth de operadores, ni Bloque A/B/C).
+3. **Documentación y nombres menores pendientes de limpieza:**
+   - `README.md` está desactualizado (solo menciona migraciones `001–004` y no documenta el deploy unificado en Vercel, auth de operadores, Realtime ni Bloque A/B/C).
    - El archivo de estado técnico en Git se llama históricamente `Lavinienesaya.md` (con typo *"vini"* en lugar de `Lavienesaya.md`).
    - La suite `pytest` muestra 3 warnings menores de deprecación (`StarletteDeprecationWarning` por `httpx` y `supabase` `timeout`/`verify`).
-9. **Ajustes operativos menores pendientes en Producción (auditados el 08/12/2026):**
+4. **Ajustes operativos menores pendientes en Producción (auditados el 08/12/2026):**
    - En Vercel (*Production*): `/api/v1/health` aún reporta `"env":"development"`; setear `APP_ENV=production` y `DEBUG=false` + redeploy.
    - En `public.configuracion_sistema` (`DEFAULT`): reemplazar los valores de ejemplo `bank_cbu` (`0000000000000000000000`) y `whatsapp_operaciones` (`5492344400000`) desde `/operaciones` → **Bloque A**.
 
@@ -336,18 +326,14 @@ Relevamiento directo sobre el código actual (diciembre 2026):
 
 ## 8. Hoja de Ruta y Próximas Mejoras Recomendadas
 
-### Prioridad Alta (Estabilidad y Performance en Producción Real)
-1. **Eliminar consultas `N+1` en Supabase:** refactorizar `list_memory_orders()` y `list_moto_routes()` para traer `pedido_items` y `comanda_paradas` en una sola consulta embebida o batch `.in_()`.
-2. **Corregir colisión de cierre de caja global (`ALL`) vs `RESTOBAR`:** ajustar `cierres_caja_diario` (migración `012`) para distinguir cierres globales de cierres por unidad de negocio.
-3. **Compresión/validación previa de imágenes en Bloque C:** validar tamaño en cliente y redimensionar fotos de productos en el navegador (ej. máx. `1200px` WebP/JPEG) antes de enviarlas a `/admin/productos/upload-imagen` para evitar errores `413` en Vercel y ahorrar ancho de banda en menú cliente.
-4. **Alinear métrica de facturación en header de `OperatorDashboard`** con el criterio de pedidos confirmados (`CONFIRMED_CASH_STATES`) y añadir `ErrorBoundary` para chunks lazy tras redeploys.
+*(Todos los ítems de Prioridad Alta — eliminación de `N+1`, cierre global vs local `012`, code-splitting `React.lazy`, compresión de imágenes Bloque C, KPI confirmada, `ChunkErrorBoundary` y Supabase Realtime `011` — se encuentran completados y verificados.)*
 
 ### Prioridad Media (Experiencia Operativa y Precisión Geográfica)
-5. **Mapa interactivo y polígono exacto de Saladillo:** relevar los vértices reales de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde y permitir ajuste de pin sobre mapa (Leaflet/OpenStreetMap o Google Maps) en `AddressZoneChecker`.
-6. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
-7. **Actualizar `README.md`** para reflejar la arquitectura actual (Vercel unificado, migraciones `001–011`, Auth operadores, Realtime y comandos de desarrollo).
+1. **Mapa interactivo y polígono exacto de Saladillo:** relevar los vértices reales de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde y permitir ajuste de pin sobre mapa (Leaflet/OpenStreetMap o Google Maps) en `AddressZoneChecker`.
+2. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
+3. **Actualizar `README.md`** para reflejar la arquitectura actual (Vercel unificado, migraciones `001–012`, Auth operadores, Realtime y comandos de desarrollo).
 
 ### Prioridad Baja (Expansión del Ecosistema La Vienesa)
-8. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
-9. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
-10. **Panel de gestión de operadores (`admin`):** permitir dar de alta/baja operadores en `public.operadores_autorizados` desde el propio panel sin pasar por el SQL Editor de Supabase.
+4. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
+5. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
+6. **Panel de gestión de operadores (`admin`):** permitir dar de alta/baja operadores en `public.operadores_autorizados` desde el propio panel sin pasar por el SQL Editor de Supabase.

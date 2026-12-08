@@ -1006,20 +1006,22 @@ def test_caja_diaria_pedidos_combinados_por_local_y_cierre_supabase():
 
     assert cierre.estado == "cerrada"
     assert cierre.diferencia == -400.0
-    upsert_args = cierres_table.upsert.call_args
-    upserted_payload = upsert_args.args[0]
-    assert upsert_args.kwargs["on_conflict"] == "local_id,fecha_operativa"
-    assert upserted_payload["local_id"] == RESTOBAR_ID  # Resuelto desde ALL sin romper FK
-    assert upserted_payload["cantidad_entregados"] == 1
-    assert upserted_payload["total_facturacion_productos"] == 20900.0
-    assert upserted_payload["transferencias_verificadas"] == 0.0
-    assert upserted_payload["transferencias_pendientes"] == 0.0
+    insert_args = cierres_table.insert.call_args
+    inserted_payload = insert_args.args[0]
+    assert inserted_payload["alcance"] == "GLOBAL"
+    assert inserted_payload["local_id"] is None
+    assert inserted_payload["cantidad_entregados"] == 1
+    assert inserted_payload["total_facturacion_productos"] == 20900.0
+    assert inserted_payload["transferencias_verificadas"] == 0.0
+    assert inserted_payload["transferencias_pendientes"] == 0.0
 
-    # Consultar resumen cuando la caja ya figura cerrada en cierres_caja_diario
+    # Consultar resumen cuando la caja ya figura cerrada en cierres_caja_diario (alcance GLOBAL)
     cierres_table.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[
             {
-                "local_id": RESTOBAR_ID,
+                "id": "cierre-global-1",
+                "alcance": "GLOBAL",
+                "local_id": None,
                 "fecha_operativa": "2026-12-03",
                 "estado": "cerrada",
                 "total_efectivo_real": 22000.0,
@@ -1039,4 +1041,427 @@ def test_caja_diaria_pedidos_combinados_por_local_y_cierre_supabase():
     assert resumen_cerrado.total_efectivo_real == 22000.0
     assert resumen_cerrado.diferencia == -400.0
     assert resumen_cerrado.observaciones == "Faltante $400 en cambio"
+
+
+def test_list_orders_sin_n_plus_1_embedded_y_batch():
+    """Verifica que list_memory_orders no haga queries N+1 a pedido_items."""
+    _reset_memory_state()
+
+    base_orders = [
+        {
+            "id": f"ord-b-{i}",
+            "numero_pedido": 9000 + i,
+            "local_id": RESTOBAR_ID,
+            "cliente_nombre": f"Cliente {i}",
+            "cliente_whatsapp": f"549234400000{i}",
+            "estado": "confirmado",
+            "direccion_entrega": "Moreno y Mitre, Saladillo",
+            "lat": -35.6378,
+            "lng": -59.7785,
+            "es_dentro_perimetro": True,
+            "subtotal": 9500.0,
+            "costo_envio": 1500.0,
+            "descuento": 0.0,
+            "total": 11000.0,
+            "metodo_pago": "efectivo",
+            "created_at": "2026-12-08T20:00:00-03:00",
+        }
+        for i in (1, 2, 3)
+    ]
+
+    # Caso A: PostgREST devuelve pedido_items embebidos -> 0 consultas extra a pedido_items
+    embedded_rows = [
+        {
+            **row,
+            "pedido_items": [
+                {
+                    "id": f"it-{row['id']}",
+                    "pedido_id": row["id"],
+                    "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                    "nombre_snapshot": "Hamburguesa La Vienesa Completa",
+                    "cantidad_pedida": 1,
+                    "cantidad_final": 1,
+                    "precio_unitario": 9500.0,
+                    "subtotal_item": 9500.0,
+                    "estado_item": "activo",
+                    "local_id": RESTOBAR_ID,
+                    "unidad_negocio_codigo": "RESTOBAR",
+                }
+            ],
+        }
+        for row in base_orders
+    ]
+    mock_client_a = MagicMock()
+    pedidos_tbl_a = MagicMock()
+    items_tbl_a = MagicMock()
+    mock_client_a.table.side_effect = lambda name: (
+        pedidos_tbl_a if name == "pedidos" else items_tbl_a
+    )
+    chain_a = pedidos_tbl_a.select.return_value.order.return_value
+    chain_a.execute.return_value = MagicMock(data=embedded_rows)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=mock_client_a):
+        res_a = order_service.list_memory_orders()
+
+    assert len(res_a) == 3
+    assert all(len(o.items) == 1 for o in res_a)
+    pedidos_tbl_a.select.assert_called_once_with("*, pedido_items(*)")
+    items_tbl_a.select.assert_not_called()
+
+    # Caso B: filas sin pedido_items embebidos -> 1 sola consulta batch .in_('pedido_id', ids)
+    mock_client_b = MagicMock()
+    pedidos_tbl_b = MagicMock()
+    items_tbl_b = MagicMock()
+    mock_client_b.table.side_effect = lambda name: (
+        pedidos_tbl_b if name == "pedidos" else items_tbl_b
+    )
+    pedidos_tbl_b.select.return_value.order.return_value.execute.return_value = MagicMock(
+        data=base_orders
+    )
+    items_tbl_b.select.return_value.in_.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": f"it-batch-{i}",
+                "pedido_id": f"ord-b-{i}",
+                "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                "nombre_snapshot": "Hamburguesa La Vienesa Completa",
+                "cantidad_pedida": 1,
+                "cantidad_final": 1,
+                "precio_unitario": 9500.0,
+                "subtotal_item": 9500.0,
+                "estado_item": "activo",
+                "local_id": RESTOBAR_ID,
+                "unidad_negocio_codigo": "RESTOBAR",
+            }
+            for i in (1, 2, 3)
+        ]
+    )
+
+    with patch("app.services.order_service.get_supabase_client", return_value=mock_client_b):
+        res_b = order_service.list_memory_orders()
+
+    assert len(res_b) == 3
+    assert all(len(o.items) == 1 for o in res_b)
+    items_tbl_b.select.assert_called_once_with("*")
+    items_tbl_b.select.return_value.in_.assert_called_once_with(
+        "pedido_id", ["ord-b-1", "ord-b-2", "ord-b-3"]
+    )
+
+
+def test_list_moto_routes_sin_n_plus_1_batch():
+    """Verifica que list_moto_routes cargue comandas, paradas y pedidos por lote sin N+1."""
+    _reset_memory_state()
+
+    mock_client = MagicMock()
+    comandas_tbl = MagicMock()
+    paradas_tbl = MagicMock()
+    pedidos_tbl = MagicMock()
+    items_tbl = MagicMock()
+
+    tables = {
+        "comandas_ruta": comandas_tbl,
+        "comanda_paradas": paradas_tbl,
+        "pedidos": pedidos_tbl,
+        "pedido_items": items_tbl,
+    }
+    mock_client.table.side_effect = lambda name: tables[name]
+
+    # 2 comandas con 3 paradas en total (paradas embebidas)
+    comandas_tbl.select.return_value.order.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": "cmd-1",
+                "codigo_ruta": "MOTO-010",
+                "local_origen_id": RESTOBAR_ID,
+                "repartidor_nombre": "Moto 1",
+                "moto_patente": "AAA111",
+                "estado": "en_camino",
+                "total_a_rendir_efectivo": 22000.0,
+                "pasos_retiro_json": [],
+                "resumen_whatsapp_moto": "",
+                "comanda_paradas": [
+                    {
+                        "comanda_id": "cmd-1",
+                        "pedido_id": "ord-r-2",
+                        "orden_entrega": 2,
+                        "estado_entrega": "pendiente",
+                        "cobrado_efectivo": 11000.0,
+                    },
+                    {
+                        "comanda_id": "cmd-1",
+                        "pedido_id": "ord-r-1",
+                        "orden_entrega": 1,
+                        "estado_entrega": "pendiente",
+                        "cobrado_efectivo": 11000.0,
+                    },
+                ],
+            },
+            {
+                "id": "cmd-2",
+                "codigo_ruta": "MOTO-011",
+                "local_origen_id": SHOP_SHELL_ID,
+                "repartidor_nombre": "Moto 2",
+                "moto_patente": "BBB222",
+                "estado": "en_camino",
+                "total_a_rendir_efectivo": 0.0,
+                "pasos_retiro_json": [],
+                "resumen_whatsapp_moto": "",
+                "comanda_paradas": [
+                    {
+                        "comanda_id": "cmd-2",
+                        "pedido_id": "ord-r-3",
+                        "orden_entrega": 1,
+                        "estado_entrega": "pendiente",
+                        "cobrado_efectivo": 0.0,
+                    },
+                ],
+            },
+        ]
+    )
+
+    # 1 sola consulta batch .in_('id', [...]) a pedidos con pedido_items embebidos
+    pedidos_tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": f"ord-r-{i}",
+                "numero_pedido": 8000 + i,
+                "local_id": SHOP_SHELL_ID if i == 3 else RESTOBAR_ID,
+                "cliente_nombre": f"Cliente Ruta {i}",
+                "cliente_whatsapp": f"549234400010{i}",
+                "estado": "en_ruta",
+                "direccion_entrega": "Rivadavia 2850, Saladillo",
+                "lat": -35.6378,
+                "lng": -59.7785,
+                "es_dentro_perimetro": True,
+                "subtotal": 9500.0,
+                "costo_envio": 1500.0,
+                "descuento": 0.0,
+                "total": 11000.0,
+                "metodo_pago": "transferencia" if i == 3 else "efectivo",
+                "created_at": "2026-12-08T20:10:00-03:00",
+                "pedido_items": [
+                    {
+                        "id": f"it-r-{i}",
+                        "pedido_id": f"ord-r-{i}",
+                        "producto_id": "aaaa1111-1111-1111-1111-111111111111",
+                        "nombre_snapshot": "Producto Test",
+                        "cantidad_pedida": 1,
+                        "cantidad_final": 1,
+                        "precio_unitario": 9500.0,
+                        "subtotal_item": 9500.0,
+                        "estado_item": "activo",
+                        "local_id": SHOP_SHELL_ID if i == 3 else RESTOBAR_ID,
+                        "unidad_negocio_codigo": "SHOP_SHELL" if i == 3 else "RESTOBAR",
+                    }
+                ],
+            }
+            for i in (1, 2, 3)
+        ]
+    )
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=mock_client),
+        patch("app.services.operations_service.get_supabase_client", return_value=mock_client),
+    ):
+        routes = operations_service.list_moto_routes()
+
+    assert len(routes) == 2
+    # Ordenamiento por orden_entrega preservado
+    assert [p.pedido_id for p in routes[0].paradas] == ["ord-r-1", "ord-r-2"]
+    assert [p.pedido_id for p in routes[1].paradas] == ["ord-r-3"]
+    # Cero N+1: 1 sola llamada a comandas_ruta, 0 a comanda_paradas, 1 sola batch a pedidos, 0 a pedido_items
+    comandas_tbl.select.assert_called_once_with("*, comanda_paradas(*)")
+    paradas_tbl.select.assert_not_called()
+    pedidos_tbl.select.assert_called_once_with("*, pedido_items(*)")
+    pedidos_tbl.select.return_value.in_.assert_called_once()
+    items_tbl.select.assert_not_called()
+
+
+def test_cierre_caja_global_no_colisiona_con_restobar():
+    """
+    Verifica que cerrar la caja GLOBAL ('ALL') y cerrar la caja LOCAL del RESTOBAR
+    en la misma fecha coexisten sin sobrescribirse (migración 012).
+    """
+    _reset_memory_state()
+    dt = datetime(2026, 12, 8, 21, 0, tzinfo=ARG_TZ)
+
+    with patch("app.services.order_service.get_supabase_client", return_value=None):
+        p_resto = order_service.create_order(
+            PedidoCreateRequest(
+                local_id=RESTOBAR_ID,
+                cliente_nombre="Cliente Restobar",
+                cliente_whatsapp="5492344100001",
+                direccion_entrega="Moreno y Mitre, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="aaaa1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Hamburguesa",
+                        cantidad_pedida=1,
+                        precio_unitario=9500.0,
+                        requiere_cocina=True,
+                        local_id=RESTOBAR_ID,
+                        unidad_negocio_codigo="RESTOBAR",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+        p_resto.estado = "entregado"
+
+        p_shell = order_service.create_order(
+            PedidoCreateRequest(
+                local_id=SHOP_SHELL_ID,
+                cliente_nombre="Cliente Shell",
+                cliente_whatsapp="5492344100002",
+                direccion_entrega="Ruta 205 y Av. Pereyra, Saladillo",
+                metodo_pago="efectivo",
+                items=[
+                    PedidoItemCreate(
+                        producto_id="bbbb1111-1111-1111-1111-111111111111",
+                        nombre_snapshot="Combo Café",
+                        cantidad_pedida=1,
+                        precio_unitario=5200.0,
+                        requiere_cocina=False,
+                        local_id=SHOP_SHELL_ID,
+                        unidad_negocio_codigo="SHOP_SHELL",
+                    )
+                ],
+            ),
+            now=dt,
+        )
+        p_shell.estado = "entregado"
+
+    # Tabla en memoria simulando public.cierres_caja_diario con índices únicos parciales 012
+    stored_cierres: list[dict] = []
+
+    class FakeCierresQuery:
+        def __init__(self, op: str, payload=None):
+            self.op = op
+            self.payload = payload
+            self.filters: list[tuple[str, object]] = []
+
+        def eq(self, col: str, val):
+            self.filters.append((col, val))
+            return self
+
+        def execute(self):
+            if self.op == "select":
+                matched = [
+                    r
+                    for r in stored_cierres
+                    if all(r.get(col) == val for col, val in self.filters)
+                ]
+                return MagicMock(data=matched)
+            if self.op == "insert":
+                row = {"id": f"cierre-{len(stored_cierres) + 1}", **self.payload}
+                # Enforzar unicidad parcial 012: (GLOBAL, fecha) y (LOCAL, local_id, fecha)
+                for existing in stored_cierres:
+                    if row["alcance"] == "GLOBAL":
+                        assert not (
+                            existing["alcance"] == "GLOBAL"
+                            and existing["fecha_operativa"] == row["fecha_operativa"]
+                        ), "Colisión única GLOBAL"
+                    else:
+                        assert not (
+                            existing["alcance"] == "LOCAL"
+                            and existing["local_id"] == row["local_id"]
+                            and existing["fecha_operativa"] == row["fecha_operativa"]
+                        ), "Colisión única LOCAL"
+                stored_cierres.append(row)
+                return MagicMock(data=[row])
+            if self.op == "update":
+                updated = []
+                for existing in stored_cierres:
+                    if all(existing.get(col) == val for col, val in self.filters):
+                        existing.update(self.payload)
+                        updated.append(existing)
+                return MagicMock(data=updated)
+            return MagicMock(data=[])
+
+    class FakeCierresTable:
+        def select(self, *_args):
+            return FakeCierresQuery("select")
+
+        def insert(self, payload):
+            return FakeCierresQuery("insert", payload)
+
+        def update(self, payload):
+            return FakeCierresQuery("update", payload)
+
+    fake_sb = MagicMock()
+    fake_sb.table.side_effect = lambda name: FakeCierresTable() if name == "cierres_caja_diario" else MagicMock()
+
+    with (
+        patch("app.services.order_service.get_supabase_client", return_value=None),
+        patch("app.services.operations_service.get_supabase_client", return_value=fake_sb),
+    ):
+        # 1. Cerrar caja GLOBAL (total efectivo esperado: 11000 + 6700 = 17700)
+        cierre_global = operations_service.close_daily_cash(
+            operations_service.CierreCajaRequest(
+                local_id="ALL",
+                fecha_operativa="2026-12-08",
+                operador_cierre="admin_global",
+                total_efectivo_real=17500.0,
+                observaciones="Cierre Global Centro Operaciones",
+            )
+        )
+        assert cierre_global.estado == "cerrada"
+        assert cierre_global.total_efectivo_esperado == 17700.0
+        assert cierre_global.diferencia == -200.0
+
+        # 2. Consultar RESTOBAR -> sigue ABIERTA (no fue afectada por cierre GLOBAL)
+        resto_abierta = operations_service.calculate_daily_cash_close(
+            local_id=RESTOBAR_ID,
+            fecha_operativa="2026-12-08",
+        )
+        assert resto_abierta.estado == "abierta"
+        assert resto_abierta.total_efectivo_esperado == 11000.0
+
+        # 3. Cerrar RESTOBAR el mismo día -> coexiste sin pisar GLOBAL
+        cierre_resto = operations_service.close_daily_cash(
+            operations_service.CierreCajaRequest(
+                local_id=RESTOBAR_ID,
+                fecha_operativa="2026-12-08",
+                operador_cierre="caja_restobar",
+                total_efectivo_real=11000.0,
+                observaciones="Cierre Individual Restobar",
+            )
+        )
+        assert cierre_resto.estado == "cerrada"
+        assert cierre_resto.diferencia == 0.0
+
+        # 4. Re-leer ambos cierres -> cada uno conserva sus datos exactos
+        check_global = operations_service.calculate_daily_cash_close(
+            local_id="ALL",
+            fecha_operativa="2026-12-08",
+        )
+        check_resto = operations_service.calculate_daily_cash_close(
+            local_id=RESTOBAR_ID,
+            fecha_operativa="2026-12-08",
+        )
+        assert len(stored_cierres) == 2
+        assert check_global.estado == "cerrada"
+        assert check_global.total_efectivo_real == 17500.0
+        assert check_global.observaciones == "Cierre Global Centro Operaciones"
+        assert check_resto.estado == "cerrada"
+        assert check_resto.total_efectivo_real == 11000.0
+        assert check_resto.observaciones == "Cierre Individual Restobar"
+
+        # 5. Re-cerrar GLOBAL actualiza la fila GLOBAL sin duplicar ni afectar RESTOBAR
+        operations_service.close_daily_cash(
+            operations_service.CierreCajaRequest(
+                local_id="ALL",
+                fecha_operativa="2026-12-08",
+                operador_cierre="admin_global",
+                total_efectivo_real=17700.0,
+                observaciones="Cierre Global Recontado OK",
+            )
+        )
+        assert len(stored_cierres) == 2
+        recheck_global = operations_service.calculate_daily_cash_close("ALL", "2026-12-08")
+        recheck_resto = operations_service.calculate_daily_cash_close(RESTOBAR_ID, "2026-12-08")
+        assert recheck_global.total_efectivo_real == 17700.0
+        assert recheck_global.diferencia == 0.0
+        assert recheck_resto.observaciones == "Cierre Individual Restobar"
 

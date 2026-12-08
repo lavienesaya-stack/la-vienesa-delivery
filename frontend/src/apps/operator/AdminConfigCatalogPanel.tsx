@@ -19,6 +19,10 @@ import {
   X,
 } from "lucide-react";
 import { api, DEFAULT_CONFIG_PAGO, formatARS } from "../../lib/api";
+import {
+  formatBytesCompact,
+  prepareProductImageForUpload,
+} from "../../lib/imageCompression";
 import type {
   CategoriaAdmin,
   ConfiguracionSistema,
@@ -520,10 +524,18 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
     if (!file) return;
 
     setCatalogError(null);
+    setCreateSuccessMsg(null);
     setUploadingNewImage(true);
     try {
-      const { imagen_url } = await api.subirImagenProductoAdmin(file);
+      const prepared = await prepareProductImageForUpload(file);
+      const { imagen_url } = await api.subirImagenProductoAdmin(prepared.file);
       setNewProduct((prev) => ({ ...prev, imagen_url }));
+      if (prepared.compressed) {
+        setCreateSuccessMsg(
+          `Foto optimizada (${formatBytesCompact(prepared.originalBytes)} → ${formatBytesCompact(prepared.finalBytes)}) y cargada.`
+        );
+        window.setTimeout(() => setCreateSuccessMsg(null), 4000);
+      }
     } catch (err) {
       setCatalogError(
         err instanceof Error ? err.message : "No se pudo subir la imagen del producto."
@@ -544,8 +556,15 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
     setCatalogError(null);
     setUploadingRowIds((prev) => ({ ...prev, [prod.id]: true }));
     try {
-      const { imagen_url } = await api.subirImagenProductoAdmin(file);
+      const prepared = await prepareProductImageForUpload(file);
+      const { imagen_url } = await api.subirImagenProductoAdmin(prepared.file);
       updateProductDraft(prod, { imagen_url });
+      if (prepared.compressed) {
+        setCreateSuccessMsg(
+          `Foto de ${prod.sku} optimizada (${formatBytesCompact(prepared.originalBytes)} → ${formatBytesCompact(prepared.finalBytes)}). Recordá guardar la fila.`
+        );
+        window.setTimeout(() => setCreateSuccessMsg(null), 4500);
+      }
     } catch (err) {
       setCatalogError(
         err instanceof Error ? err.message : `No se pudo subir la foto de ${prod.sku}.`
