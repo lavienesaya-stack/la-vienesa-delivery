@@ -1,6 +1,6 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Última actualización verificada:** 8 de diciembre de 2026 (code-splitting frontend + auditoría productiva en vivo completada).  
+> **Última actualización verificada:** 8 de diciembre de 2026 (code-splitting frontend + Supabase Realtime en `/operaciones` + auditoría productiva en vivo completada).  
 > **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
@@ -13,21 +13,20 @@
   3. **Restobar** (`RESTOBAR`, *Moreno y Mitre*, `07:00–23:59`, corte de cocina `23:00 hs`).
 - **Arquitectura actual:** Full-Stack desacoplada en código (`Frontend SPA React/Vite` + `Backend REST API FastAPI` + `PostgreSQL/Auth/Storage en Supabase`), **unificada bajo un mismo dominio productivo en Vercel** (`lavienesaya.com.ar` sirve la SPA en `/` y `/operaciones`, y enruta `/api/*` hacia la función serverless Python `api/index.py` que expone la app FastAPI).
 - **Repositorio Git:**
-  - Rama activa: `main` sincronizada con `origin/main` (working tree limpio).
+  - Rama activa: `main` (pendiente `git push origin main` para subir `e88d3d2` + commit de Realtime a Vercel).
   - Remoto: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
-  - Último commit: `de0a747` (*`feat: confirmar comprobante habilita control de caja y comanda moto`*, 7 de diciembre de 2026).
 - **Dominio y DNS:**
   - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
-- **Base de Datos, Auth y Storage (Supabase):**
+- **Base de Datos, Auth, Realtime y Storage (Supabase):**
   - Proyecto: `https://odefropefuoiqkqtfgbo.supabase.co`.
-  - **10 migraciones SQL versionadas** (`001` a `010`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `010_producto_imagen.sql` inclusive).
-  - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos, ítems, auditoría, comandas de ruta, cierres de caja y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
+  - **11 migraciones SQL versionadas** (`001` a `011`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `011_realtime_pedidos.sql` inclusive, ya aplicada y verificada en producción).
+  - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos (con Realtime en `supabase_realtime`), ítems, auditoría, comandas de ruta, cierres de caja y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
 - **Estado de calidad y auditoría productiva verificados (08/12/2026):**
   - **Backend (`pytest -v`):** **61/61 tests aprobados** en `20.09s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
-  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `3.57s` (`1645` módulos transformados):
-    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-BwchuQGH.js` **`244.13 kB`** (**`76.48 kB` gzip**) — reducción de **-59.6%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
-    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`232.97 kB`), `AdminConfigCatalogPanel` (`41.40 kB`), `OrdersBoard` (`22.80 kB`), `OperatorDashboard` (`18.31 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.21 kB`), `OperatorLogin` (`7.13 kB`), `OperatorAuthGuard` (`2.05 kB`).
-  - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 10 migraciones (`001`–`010`), 14 tablas con RLS, 12 políticas RLS y bucket público `productos-fotos` verificados en producción.
+  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `3.57s` (`1646` módulos transformados):
+    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-UE4Iw0uk.js` **`244.13 kB`** (**`76.48 kB` gzip**) — reducción de **-59.6%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
+    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` (`41.40 kB`), `OrdersBoard` (`22.80 kB`), `OperatorDashboard` + `useOrdersRealtime` (`22.49 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.21 kB`), `OperatorLogin` (`7.13 kB`), `OperatorAuthGuard` (`2.05 kB`).
+  - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 11 migraciones (`001`–`011`), 14 tablas con RLS, 12 políticas RLS, publicación `supabase_realtime` sobre `public.pedidos` y bucket público `productos-fotos` verificados en producción.
 
 ---
 
@@ -49,7 +48,8 @@ Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits cla
 | `a3d8ef3` → `0bfd330` | Ajustes visuales mobile-first en App Cliente (header, filtros, footer con enlace discreto *Acceso Operadores*, badge de comprobante centrado y botón WhatsApp en checkout). |
 | `d8db777` | **Polling ágil cada 10 segundos** + **alerta visual pulsante y notificación sonora** (Web Audio API con botón `Sonido ON/OFF`) para nuevos pedidos en el Centro de Operaciones. |
 | `de0a747` | **Regla de negocio operativa crítica:** confirmar comprobante pasa automáticamente el pedido a `confirmado`, y **solo pedidos confirmados** habilitan el despacho en **Comanda Moto** y contabilizan en **Control de Caja**. |
-| `08/12/2026` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
+| `e88d3d2` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
+| `08/12/2026` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
 
 ---
 
@@ -228,7 +228,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 
 #### Infraestructura Compartida
 - `App.tsx`: `BrowserRouter` con carga directa de `CustomerApp` en `/` (`*`) y carga diferida (`React.lazy` + `Suspense`) de `OperatorAuthGuard` para `/operaciones` y `/operaciones/*`.
-- `lib/supabaseClient.ts`: cliente Supabase Auth singleton + `getSupabaseAccessToken()` con caché en memoria (`cachedAccessToken`); empaquetado en chunk separado (`supabaseClient-*.js`) que no se descarga en `/`.
+- `lib/supabaseClient.ts`: cliente Supabase Auth singleton + `getSupabaseAccessToken()` con caché en memoria (`cachedAccessToken`) y sincronización automática del JWT hacia WebSockets (`supabase.realtime.setAuth()`); empaquetado en chunk separado (`supabaseClient-*.js`) que no se descarga en `/`.
 - `lib/api.ts`: cliente HTTP tipado (público + autenticado con Bearer), carga dinámica (`await import("./supabaseClient")`) dentro de `authHeaders()` para no arrastrar `@supabase/supabase-js` a la app pública, manejo centralizado de `ApiError` y `AUTH_ERROR_EVENT`, fallback de geocodificación Nominatim/heurística local y helper `formatARS`.
 - `types/domain.ts`: interfaces TypeScript completas alineadas con los schemas FastAPI.
 
@@ -246,8 +246,10 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 #### Centro de Operaciones PC Windows (`src/apps/operator/`)
 - `OperatorAuthGuard.tsx`: guard de sesión de `/operaciones` contra Supabase Auth (`getSession()` + `onAuthStateChange`) con carga diferida (`React.lazy` + `Suspense`) independiente para `OperatorLogin` y `OperatorDashboard`.
 - `OperatorLogin.tsx`: pantalla de acceso exclusivo para operadores con email/contraseña, toggle de visibilidad de clave y mapeo de errores de Supabase Auth en español.
+- `useOrdersRealtime.ts`: hook dedicado de suscripción a Supabase Realtime (`postgres_changes` sobre `public.pedidos`), debounce `450ms` para colapsar `INSERT` + `UPDATE` inmediato + `pedido_items`, limpieza de canales (`removeChannel`) al desmontar/pausar/cerrar sesión, reconexión automática (`30s`) y resync por `visibilitychange`.
 - `OperatorDashboard.tsx`:
-  - Cabecera oscura de escritorio con logo, email del operador y botón *Cerrar sesión*, selector de unidad de negocio (`ALL` o local individual), toggle `Auto-actualizar (10s)`, botón `Sonido ON/OFF` (sintetiza doble tono `880 Hz → 1174.66 Hz` vía Web Audio API cuando entra un pedido nuevo) y tarjeta pulsante `+{N} NUEVO` clicable.
+  - Cabecera oscura de escritorio con logo, email del operador y botón *Cerrar sesión*, selector de unidad de negocio (`ALL` o local individual), indicador de estado Realtime (`En vivo` / `Conectando...` / `Respaldo (10s)` / `Pausado`), toggle `Auto-actualizar`, botón `Sonido ON/OFF` (doble tono `880 Hz → 1174.66 Hz` vía Web Audio API) y tarjeta pulsante `+{N} NUEVO` clicable.
+  - Deduplicación de requests en vuelo (`inFlightRef` + `pendingRefreshRef` + `requestSeqRef`) y polling inteligente (`45s` de respaldo silencioso cuando Realtime está `En vivo`, `10s` automáticos si cae a `Respaldo`).
   - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación turno*) y navegación por 4 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4`, cargando cada módulo bajo demanda con `React.lazy` + `Suspense`.
 - `OrdersBoard.tsx` (594 líneas): bandeja densa con filtros por estado, buscador por `#pedido`/cliente/calle/teléfono, ítems agrupados por unidad para coordinar telefónicamente, selector de demora (`25/35/45/60` min) + envío WhatsApp, verificación de comprobante con nota editable (que al confirmar pasa el pedido a `confirmado`), avance rápido de estado y apertura de ajuste de stock.
 - `StockAdjustmentModal.tsx`: edición rápida por faltante de stock con recálculo en vivo y regeneración de resumen WhatsApp para avisar al cliente.
@@ -267,7 +269,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 
 ## 6. Conformación de Base de Datos y Storage (Supabase)
 
-Todas las migraciones (`001` a `010`) están consolidadas en `supabase/setup_completo_sql_editor.sql`.
+Todas las migraciones (`001` a `011`) están consolidadas en `supabase/setup_completo_sql_editor.sql`.
 
 ### 6.1 Tablas Activas (14 tablas en `public`)
 - **Núcleo compartido (escalable a salón/depósito):**
@@ -295,6 +297,7 @@ Todas las migraciones (`001` a `010`) están consolidadas en `supabase/setup_com
 - **Triggers:** `fn_set_updated_at()` en tablas maestras y operativas; `trg_recalcular_totales_pedido` (`fn_recalcular_totales_pedido`) para mantener consistencia automática de `subtotal`, `total` y `vuelto` al modificar `pedido_items`.
 - **Función de Seguridad RLS:** `public.fn_es_operador_autorizado()` (`SECURITY DEFINER STABLE`), valida `service_role` o coincidencia activa en `operadores_autorizados`.
 - **Supabase Storage (`010_producto_imagen.sql`):** bucket público **`productos-fotos`** con política de lectura pública (`SELECT`) y políticas de escritura/actualización/borrado (`INSERT`, `UPDATE`, `DELETE`) restringidas a usuarios `authenticated` que pasen `fn_es_operador_autorizado()`.
+- **Supabase Realtime (`011_realtime_pedidos.sql`):** `public.pedidos` con `REPLICA IDENTITY FULL` e incluida en la publicación `supabase_realtime`, protegida por la política RLS `Operadores gestionan pedidos`.
 
 ---
 
@@ -334,17 +337,16 @@ Relevamiento directo sobre el código actual (diciembre 2026):
 
 ### Prioridad Alta (Estabilidad y Performance en Producción Real)
 1. **Eliminar consultas `N+1` en Supabase:** refactorizar `list_memory_orders()` y `list_moto_routes()` para traer `pedido_items` y `comanda_paradas` en una sola consulta embebida o batch `.in_()`.
-2. **Corregir colisión de cierre de caja global (`ALL`) vs `RESTOBAR`:** ajustar `cierres_caja_diario` (migración `011`) para distinguir cierres globales de cierres por unidad de negocio.
+2. **Corregir colisión de cierre de caja global (`ALL`) vs `RESTOBAR`:** ajustar `cierres_caja_diario` (migración `012`) para distinguir cierres globales de cierres por unidad de negocio.
 3. **Compresión/validación previa de imágenes en Bloque C:** validar tamaño en cliente y redimensionar fotos de productos en el navegador (ej. máx. `1200px` WebP/JPEG) antes de enviarlas a `/admin/productos/upload-imagen` para evitar errores `413` en Vercel y ahorrar ancho de banda en menú cliente.
 4. **Alinear métrica de facturación en header de `OperatorDashboard`** con el criterio de pedidos confirmados (`CONFIRMED_CASH_STATES`) y añadir `ErrorBoundary` para chunks lazy tras redeploys.
 
 ### Prioridad Media (Experiencia Operativa y Precisión Geográfica)
-6. **Tiempo real con Supabase Realtime (WebSockets):** reemplazar o complementar el polling de 10s en `OperatorDashboard` suscribiendo a eventos `INSERT`/`UPDATE` de `public.pedidos` (ya protegido por RLS con `fn_es_operador_autorizado()`).
-7. **Mapa interactivo y polígono exacto de Saladillo:** relevar los vértices reales de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde y permitir ajuste de pin sobre mapa (Leaflet/OpenStreetMap o Google Maps) en `AddressZoneChecker`.
-8. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
-9. **Actualizar `README.md`** para reflejar la arquitectura actual (Vercel unificado, migraciones `001–010`, Auth operadores y comandos de desarrollo).
+5. **Mapa interactivo y polígono exacto de Saladillo:** relevar los vértices reales de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde y permitir ajuste de pin sobre mapa (Leaflet/OpenStreetMap o Google Maps) en `AddressZoneChecker`.
+6. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
+7. **Actualizar `README.md`** para reflejar la arquitectura actual (Vercel unificado, migraciones `001–011`, Auth operadores, Realtime y comandos de desarrollo).
 
 ### Prioridad Baja (Expansión del Ecosistema La Vienesa)
-10. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
-11. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
-12. **Panel de gestión de operadores (`admin`):** permitir dar de alta/baja operadores en `public.operadores_autorizados` desde el propio panel sin pasar por el SQL Editor de Supabase.
+8. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
+9. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
+10. **Panel de gestión de operadores (`admin`):** permitir dar de alta/baja operadores en `public.operadores_autorizados` desde el propio panel sin pasar por el SQL Editor de Supabase.

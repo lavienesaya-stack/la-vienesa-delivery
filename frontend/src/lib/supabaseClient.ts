@@ -28,6 +28,9 @@ let cachedAccessToken: string | null = null;
 if (supabase) {
   supabase.auth.onAuthStateChange((_event, session) => {
     cachedAccessToken = session?.access_token ?? null;
+    if (cachedAccessToken) {
+      supabase.realtime.setAuth(cachedAccessToken);
+    }
   });
 }
 
@@ -42,6 +45,9 @@ export async function getSupabaseAccessToken(): Promise<string | null> {
     const { data, error } = await supabase.auth.getSession();
     if (error) return null;
     cachedAccessToken = data.session?.access_token ?? null;
+    if (cachedAccessToken) {
+      supabase.realtime.setAuth(cachedAccessToken);
+    }
     return cachedAccessToken;
   } catch {
     return null;

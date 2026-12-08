@@ -18,11 +18,13 @@ import {
   LogOut,
   Monitor,
   PackageCheck,
+  Radio,
   Settings,
   ShieldAlert,
   UserCheck,
   Volume2,
   VolumeX,
+  WifiOff,
 } from "lucide-react";
 import {
   AUTH_ERROR_EVENT,
@@ -32,6 +34,10 @@ import {
 } from "../../lib/api";
 import { supabase } from "../../lib/supabaseClient";
 import type { EstadoPedido, Local, Pedido } from "../../types/domain";
+import {
+  useOrdersRealtime,
+  type RealtimeConnectionStatus,
+} from "./useOrdersRealtime";
 
 const OrdersBoard = lazy(() =>
   import("./OrdersBoard").then((m) => ({ default: m.OrdersBoard }))
@@ -67,6 +73,38 @@ function OperatorModuleFallback() {
 type Tab = "pedidos" | "moto" | "caja" | "config";
 
 const DEFAULT_ORIGIN_LOCAL_ID = "11111111-1111-1111-1111-111111111111";
+const LIVE_SAFETY_POLL_MS = 45_000;
+const FALLBACK_POLL_MS = 10_000;
+
+const REALTIME_STATUS_META: Record<
+  RealtimeConnectionStatus,
+  { label: string; title: string; badgeClass: string; dotClass: string }
+> = {
+  live: {
+    label: "En vivo",
+    title: "Conectado a Supabase Realtime (respaldo automático cada 45s)",
+    badgeClass: "border-emerald-500/40 bg-emerald-950/50 text-emerald-300",
+    dotClass: "bg-emerald-400 animate-pulse",
+  },
+  connecting: {
+    label: "Conectando...",
+    title: "Estableciendo conexión Realtime con Supabase (polling activo cada 10s)",
+    badgeClass: "border-stone-700 bg-stone-900 text-stone-300",
+    dotClass: "bg-amber-400 animate-pulse",
+  },
+  fallback: {
+    label: "Respaldo (10s)",
+    title: "Realtime no disponible; actualizando automáticamente cada 10s",
+    badgeClass: "border-amber-500/40 bg-amber-950/40 text-amber-300",
+    dotClass: "bg-amber-400",
+  },
+  paused: {
+    label: "Pausado",
+    title: "Actualización automática pausada (usá el botón Actualizar para refrescar)",
+    badgeClass: "border-stone-800 bg-stone-900 text-stone-500",
+    dotClass: "bg-stone-600",
+  },
+};
 
 function playNewOrderChime(): void {
   if (typeof window === "undefined") return;
@@ -127,6 +165,11 @@ export function OperatorDashboard({
     numbers: number[];
   } | null>(null);
   const knownOrderIdsRef = useRef<Set<string> | null>(null);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const inFlightRef = useRef<boolean>(false);
+  const pendingRefreshRef = useRef<boolean>(false);
+  const requestSeqRef = useRef<number>(0);
   const [tab, setTab] = useState<Tab>("pedidos");
   const [signingOut, setSigningOut] = useState(false);
   const [authAlert, setAuthAlert] = useState<{
@@ -175,68 +218,102 @@ export function OperatorDashboard({
       });
   }, []);
 
-  const fetchPedidos = useCallback(async () => {
-    setLoadingPedidos(true);
-    setLoadError(null);
-    try {
-      const data = await api.listarPedidos(selectedLocalId);
-      setPedidos(data);
-      setAuthAlert(null);
+  const fetchPedidos = useCallback(
+    async (options?: { force?: boolean }) => {
+      if (inFlightRef.current && !options?.force) {
+        pendingRefreshRef.current = true;
+        return;
+      }
 
-      const incomingIds = new Set(data.map((p) => p.id));
-      if (knownOrderIdsRef.current === null) {
-        knownOrderIdsRef.current = incomingIds;
-      } else {
-        const previousIds = knownOrderIdsRef.current;
-        const newlyArrived = data.filter(
-          (p) =>
-            !previousIds.has(p.id) &&
-            p.estado !== "entregado" &&
-            p.estado !== "cancelado"
-        );
-        knownOrderIdsRef.current = incomingIds;
-        if (newlyArrived.length > 0) {
-          setNewOrderAlert((prev) => ({
-            count: (prev?.count || 0) + newlyArrived.length,
-            numbers: [
-              ...newlyArrived.map((p) => p.numero_pedido),
-              ...(prev?.numbers || []),
-            ].slice(0, 5),
-          }));
-          if (soundEnabled) {
-            playNewOrderChime();
+      const currentSeq = ++requestSeqRef.current;
+      inFlightRef.current = true;
+      setLoadingPedidos(true);
+      setLoadError(null);
+      try {
+        const data = await api.listarPedidos(selectedLocalId);
+        // Descartar respuesta obsoleta si cambió el filtro local o hubo una consulta más nueva
+        if (currentSeq !== requestSeqRef.current) return;
+
+        setPedidos(data);
+        setAuthAlert(null);
+
+        const incomingIds = new Set(data.map((p) => p.id));
+        if (knownOrderIdsRef.current === null) {
+          knownOrderIdsRef.current = incomingIds;
+        } else {
+          const previousIds = knownOrderIdsRef.current;
+          const newlyArrived = data.filter(
+            (p) =>
+              !previousIds.has(p.id) &&
+              p.estado !== "entregado" &&
+              p.estado !== "cancelado"
+          );
+          knownOrderIdsRef.current = incomingIds;
+          if (newlyArrived.length > 0) {
+            setNewOrderAlert((prev) => ({
+              count: (prev?.count || 0) + newlyArrived.length,
+              numbers: [
+                ...newlyArrived.map((p) => p.numero_pedido),
+                ...(prev?.numbers || []),
+              ].slice(0, 5),
+            }));
+            if (soundEnabledRef.current) {
+              playNewOrderChime();
+            }
+          }
+        }
+      } catch (err) {
+        if (currentSeq !== requestSeqRef.current) return;
+        if (isAuthError(err)) {
+          setAuthAlert({ status: err.status, message: err.message });
+        } else {
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : "No se pudieron cargar los pedidos del turno"
+          );
+        }
+      } finally {
+        if (currentSeq === requestSeqRef.current) {
+          inFlightRef.current = false;
+          setLoadingPedidos(false);
+          if (pendingRefreshRef.current) {
+            pendingRefreshRef.current = false;
+            void fetchPedidos();
           }
         }
       }
-    } catch (err) {
-      if (isAuthError(err)) {
-        setAuthAlert({ status: err.status, message: err.message });
-      } else {
-        setLoadError(
-          err instanceof Error
-            ? err.message
-            : "No se pudieron cargar los pedidos del turno"
-        );
-      }
-    } finally {
-      setLoadingPedidos(false);
-    }
-  }, [selectedLocalId, soundEnabled]);
+    },
+    [selectedLocalId]
+  );
+
+  const handleRealtimeOrdersEvent = useCallback(() => {
+    void fetchPedidos();
+  }, [fetchPedidos]);
+
+  const realtimeStatus = useOrdersRealtime({
+    enabled: autoRefresh && !signingOut,
+    onOrdersEvent: handleRealtimeOrdersEvent,
+  });
 
   useEffect(() => {
     knownOrderIdsRef.current = null;
+    pendingRefreshRef.current = false;
     setNewOrderAlert(null);
-    fetchPedidos();
-  }, [selectedLocalId]);
+    void fetchPedidos({ force: true });
+  }, [selectedLocalId, fetchPedidos]);
 
-  // Polling ágil cada 10s para Centro de Operaciones en PC Windows
+  // Polling inteligente: 45s de respaldo silencioso cuando Realtime está 'En vivo';
+  // 10s automáticos si Realtime cae a 'fallback' o está conectando.
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || signingOut) return;
+    const pollIntervalMs =
+      realtimeStatus === "live" ? LIVE_SAFETY_POLL_MS : FALLBACK_POLL_MS;
     const intervalId = window.setInterval(() => {
-      fetchPedidos();
-    }, 10_000);
+      void fetchPedidos();
+    }, pollIntervalMs);
     return () => window.clearInterval(intervalId);
-  }, [autoRefresh, fetchPedidos]);
+  }, [autoRefresh, signingOut, realtimeStatus, fetchPedidos]);
 
   // Atajos de teclado Alt+1 / Alt+2 / Alt+3 / Alt+4 para cambiar rápido entre módulos
   useEffect(() => {
@@ -357,6 +434,22 @@ export function OperatorDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <span
+              title={REALTIME_STATUS_META[realtimeStatus].title}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${REALTIME_STATUS_META[realtimeStatus].badgeClass}`}
+            >
+              {realtimeStatus === "live" ? (
+                <Radio className="h-3.5 w-3.5 shrink-0" />
+              ) : realtimeStatus === "fallback" ? (
+                <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <span
+                  className={`h-2 w-2 rounded-full ${REALTIME_STATUS_META[realtimeStatus].dotClass}`}
+                />
+              )}
+              <span>{REALTIME_STATUS_META[realtimeStatus].label}</span>
+            </span>
+
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-stone-800 bg-stone-900 px-3 py-2 text-xs font-semibold text-stone-300">
               <input
                 type="checkbox"
@@ -364,7 +457,7 @@ export function OperatorDashboard({
                 onChange={(e) => setAutoRefresh(e.target.checked)}
                 className="accent-amber-500"
               />
-              Auto-actualizar (10s)
+              Auto-actualizar
             </label>
 
             <button
@@ -614,7 +707,9 @@ export function OperatorDashboard({
           <OrdersBoard
             pedidos={pedidos}
             loading={loadingPedidos}
-            onRefresh={fetchPedidos}
+            onRefresh={() => {
+              void fetchPedidos({ force: true });
+            }}
             onAdjustStock={handleAdjustStock}
             onUpdateStatus={handleUpdateStatus}
             onUpdateComprobante={handleUpdateComprobante}
@@ -625,7 +720,9 @@ export function OperatorDashboard({
           <MotoDispatchPanel
             localId={effectiveLocalId}
             pedidos={pedidos}
-            onRouteCreated={fetchPedidos}
+            onRouteCreated={() => {
+              void fetchPedidos({ force: true });
+            }}
           />
         )}
 
