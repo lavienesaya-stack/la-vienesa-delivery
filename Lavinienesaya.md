@@ -1,6 +1,6 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Última actualización verificada:** 8 de diciembre de 2026 (code-splitting frontend + Supabase Realtime en `/operaciones` + auditoría productiva en vivo completada).  
+> **Última actualización verificada:** 8 de diciembre de 2026 (sobre commit `688756a` desplegado en `origin/main`).  
 > **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
@@ -13,8 +13,9 @@
   3. **Restobar** (`RESTOBAR`, *Moreno y Mitre*, `07:00–23:59`, corte de cocina `23:00 hs`).
 - **Arquitectura actual:** Full-Stack desacoplada en código (`Frontend SPA React/Vite` + `Backend REST API FastAPI` + `PostgreSQL/Auth/Storage en Supabase`), **unificada bajo un mismo dominio productivo en Vercel** (`lavienesaya.com.ar` sirve la SPA en `/` y `/operaciones`, y enruta `/api/*` hacia la función serverless Python `api/index.py` que expone la app FastAPI).
 - **Repositorio Git:**
-  - Rama activa: `main` (pendiente `git push origin main` para subir `e88d3d2` + commit de Realtime a Vercel).
+  - Rama activa: `main` sincronizada con `origin/main` (desplegado automáticamente en Vercel).
   - Remoto: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
+  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`) y `688756a` (Supabase Realtime en `/operaciones`).
 - **Dominio y DNS:**
   - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - **Base de Datos, Auth, Realtime y Storage (Supabase):**
@@ -49,7 +50,7 @@ Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits cla
 | `d8db777` | **Polling ágil cada 10 segundos** + **alerta visual pulsante y notificación sonora** (Web Audio API con botón `Sonido ON/OFF`) para nuevos pedidos en el Centro de Operaciones. |
 | `de0a747` | **Regla de negocio operativa crítica:** confirmar comprobante pasa automáticamente el pedido a `confirmado`, y **solo pedidos confirmados** habilitan el despacho en **Comanda Moto** y contabilizan en **Control de Caja**. |
 | `e88d3d2` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
-| `08/12/2026` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
+| `688756a` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
 
 ---
 
