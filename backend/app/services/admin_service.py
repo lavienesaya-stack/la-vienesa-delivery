@@ -8,12 +8,16 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
+from app.core.security import OperatorPrincipal
 from app.core.supabase_client import get_supabase_client
 from app.schemas.admin import (
     CategoriaOut,
     ConfiguracionSistemaSchema,
     HorarioUnidadAdminOut,
     HorarioUnidadAdminUpdate,
+    OperadorAutorizadoCreate,
+    OperadorAutorizadoOut,
+    OperadorAutorizadoUpdate,
     ProductoAdminCreate,
     ProductoAdminUpdate,
 )
@@ -34,6 +38,11 @@ _MEMORY_SYSTEM_CONFIG: Optional[ConfiguracionSistemaSchema] = None
 _MEMORY_SCHEDULES: dict[str, HorarioUnidadAdminOut] = {}
 _MEMORY_PRODUCTS: dict[str, ProductoSchema] = {}
 _MEMORY_PRODUCTS_INITIALIZED: bool = False
+_MEMORY_OPERATORS: dict[str, OperadorAutorizadoOut] = {}
+
+
+class DuplicateOperatorError(ValueError):
+    """Error lanzado cuando se intenta registrar un operador con email duplicado."""
 
 
 def _resolve_client(supabase_client: Any = _UNSET) -> Any:
@@ -55,6 +64,7 @@ def reset_admin_memory_state() -> None:
     _MEMORY_SCHEDULES.clear()
     _MEMORY_PRODUCTS.clear()
     _MEMORY_PRODUCTS_INITIALIZED = False
+    _MEMORY_OPERATORS.clear()
 
 
 def _default_system_config() -> ConfiguracionSistemaSchema:
@@ -649,3 +659,280 @@ def upload_product_image(
 
     encoded = base64.b64encode(content).decode("ascii")
     return f"data:{normalized_type};base64,{encoded}"
+
+
+# ==============================================================================
+# Gestión de Operadores Autorizados (public.operadores_autorizados)
+# ==============================================================================
+
+_ROLE_SORT_ORDER = {"admin": 0, "supervisor": 1, "operador": 2}
+
+
+def _row_to_operator_out(row: dict[str, Any]) -> OperadorAutorizadoOut:
+    rol_raw = str(row.get("rol") or "operador").strip().lower()
+    rol = rol_raw if rol_raw in ("admin", "operador", "supervisor") else "operador"
+    raw_uid = row.get("user_id")
+    return OperadorAutorizadoOut(
+        id=str(row["id"]),
+        user_id=str(raw_uid) if raw_uid else None,
+        email=str(row.get("email") or "").strip().lower(),
+        nombre=str(row.get("nombre") or "Operador La Vienesa").strip(),
+        rol=rol,
+        activo=bool(row.get("activo", True)),
+        created_at=str(row["created_at"]) if row.get("created_at") else None,
+        updated_at=str(row["updated_at"]) if row.get("updated_at") else None,
+    )
+
+
+def _sort_operators(items: list[OperadorAutorizadoOut]) -> list[OperadorAutorizadoOut]:
+    return sorted(
+        items,
+        key=lambda op: (
+            0 if op.activo else 1,
+            _ROLE_SORT_ORDER.get(op.rol, 9),
+            op.email.lower(),
+        ),
+    )
+
+
+def _fetch_all_operators(client: Any) -> list[OperadorAutorizadoOut]:
+    if client:
+        try:
+            res = (
+                client.table("operadores_autorizados")
+                .select("*")
+                .order("email")
+                .execute()
+            )
+            data = getattr(res, "data", None)
+            if isinstance(data, list):
+                return [
+                    _row_to_operator_out(row)
+                    for row in data
+                    if isinstance(row, dict) and row.get("id")
+                ]
+        except Exception as exc:
+            logger.warning(
+                "No se pudieron leer operadores_autorizados en Supabase, usando memoria: %s",
+                exc,
+            )
+    return [op.model_copy() for op in _MEMORY_OPERATORS.values()]
+
+
+def _is_same_operator(
+    op: OperadorAutorizadoOut,
+    actor: Optional[OperatorPrincipal],
+) -> bool:
+    if actor is None:
+        return False
+    if op.user_id and actor.user_id and op.user_id.strip() == actor.user_id.strip():
+        return True
+    if op.email and actor.email and op.email.strip().lower() == actor.email.strip().lower():
+        return True
+    return False
+
+
+def list_operators_admin(
+    activo: Optional[bool] = None,
+    search: Optional[str] = None,
+    supabase_client: Any = _UNSET,
+) -> list[OperadorAutorizadoOut]:
+    """Lista operadores autorizados con filtros opcionales de estado activo y búsqueda."""
+    client = _resolve_client(supabase_client)
+    operators = _fetch_all_operators(client)
+
+    q = (search or "").strip().lower()
+    filtered: list[OperadorAutorizadoOut] = []
+    for op in operators:
+        if activo is not None and op.activo != activo:
+            continue
+        if q and not (
+            q in op.email.lower()
+            or q in op.nombre.lower()
+            or q in op.rol.lower()
+        ):
+            continue
+        filtered.append(op)
+
+    return _sort_operators(filtered)
+
+
+def create_operator_admin(
+    payload: OperadorAutorizadoCreate,
+    supabase_client: Any = _UNSET,
+) -> OperadorAutorizadoOut:
+    """Da de alta/autoriza un nuevo operador en public.operadores_autorizados."""
+    client = _resolve_client(supabase_client)
+    existing_all = _fetch_all_operators(client)
+
+    email_clean = payload.email.strip().lower()
+    if any(op.email.lower() == email_clean for op in existing_all):
+        raise DuplicateOperatorError(
+            f"Ya existe un operador registrado con el email '{email_clean}'."
+        )
+
+    now_iso = datetime.now(ARG_TZ).isoformat()
+    created = OperadorAutorizadoOut(
+        id=str(uuid4()),
+        user_id=payload.user_id,
+        email=email_clean,
+        nombre=payload.nombre,
+        rol=payload.rol,
+        activo=payload.activo,
+        created_at=now_iso,
+        updated_at=now_iso,
+    )
+
+    if client:
+        row: dict[str, Any] = {
+            "id": created.id,
+            "user_id": created.user_id,
+            "email": created.email,
+            "nombre": created.nombre,
+            "rol": created.rol,
+            "activo": created.activo,
+        }
+        try:
+            res = client.table("operadores_autorizados").insert(row).execute()
+            data = getattr(res, "data", None)
+            if isinstance(data, list) and data and isinstance(data[0], dict):
+                created = _row_to_operator_out(data[0])
+        except Exception as exc:
+            err_txt = str(exc).lower()
+            if "23505" in err_txt or "duplicate key" in err_txt or "unique" in err_txt:
+                raise DuplicateOperatorError(
+                    f"Ya existe un operador registrado con el email '{email_clean}'."
+                ) from exc
+            if "23503" in err_txt or "foreign key" in err_txt or "user_id" in err_txt:
+                raise ValueError(
+                    "El user_id indicado no existe en Supabase Auth (auth.users). "
+                    "Creá primero el usuario en Supabase Authentication o dejá el campo vacío."
+                ) from exc
+            logger.warning("No se pudo insertar operador %s en Supabase: %s", email_clean, exc)
+            raise RuntimeError(f"Error al registrar operador en Supabase: {exc}") from exc
+
+    _MEMORY_OPERATORS[created.id] = created
+    return created.model_copy()
+
+
+def update_operator_admin(
+    operator_id: str,
+    payload: OperadorAutorizadoUpdate,
+    actor: Optional[OperatorPrincipal] = None,
+    supabase_client: Any = _UNSET,
+) -> Optional[OperadorAutorizadoOut]:
+    """Actualiza nombre, rol, estado activo o user_id evitando auto-bloqueo del admin."""
+    client = _resolve_client(supabase_client)
+    all_ops = _fetch_all_operators(client)
+    existing = next((op for op in all_ops if op.id == operator_id), None)
+    if existing is None:
+        return None
+
+    updates = payload.model_dump(exclude_unset=True)
+    updated = existing.model_copy()
+
+    if "nombre" in updates and updates["nombre"] is not None:
+        updated.nombre = updates["nombre"]
+    if "rol" in updates and updates["rol"] is not None:
+        updated.rol = updates["rol"]
+    if "activo" in updates and updates["activo"] is not None:
+        updated.activo = bool(updates["activo"])
+    if "user_id" in updates:
+        updated.user_id = updates["user_id"]
+
+    # Reglas anti-auto-bloqueo del administrador actual
+    is_self = _is_same_operator(existing, actor)
+    if is_self:
+        if not updated.activo:
+            raise ValueError(
+                "No podés desactivar tu propia cuenta de administrador."
+            )
+        if existing.rol == "admin" and updated.rol != "admin":
+            raise ValueError(
+                "No podés quitarte el rol de administrador a vos mismo."
+            )
+
+    # Garantizar que siempre quede al menos un administrador activo en el sistema
+    was_active_admin = existing.rol == "admin" and existing.activo
+    remains_active_admin = updated.rol == "admin" and updated.activo
+    if was_active_admin and not remains_active_admin:
+        other_active_admins = [
+            op
+            for op in all_ops
+            if op.id != existing.id and op.rol == "admin" and op.activo
+        ]
+        if not other_active_admins:
+            raise ValueError(
+                "Debe quedar al menos un administrador activo en el sistema."
+            )
+
+    updated.updated_at = datetime.now(ARG_TZ).isoformat()
+
+    if client:
+        row: dict[str, Any] = {
+            "nombre": updated.nombre,
+            "rol": updated.rol,
+            "activo": updated.activo,
+            "user_id": updated.user_id,
+        }
+        try:
+            res = (
+                client.table("operadores_autorizados")
+                .update(row)
+                .eq("id", operator_id)
+                .execute()
+            )
+            data = getattr(res, "data", None)
+            if isinstance(data, list) and data and isinstance(data[0], dict):
+                updated = _row_to_operator_out(data[0])
+        except Exception as exc:
+            err_txt = str(exc).lower()
+            if "23503" in err_txt or "foreign key" in err_txt or "user_id" in err_txt:
+                raise ValueError(
+                    "El user_id indicado no existe en Supabase Auth (auth.users). "
+                    "Verificá el UUID o dejá el campo vacío."
+                ) from exc
+            logger.warning("No se pudo actualizar operador %s en Supabase: %s", operator_id, exc)
+            raise RuntimeError(f"Error al actualizar operador en Supabase: {exc}") from exc
+
+    _MEMORY_OPERATORS[updated.id] = updated
+    return updated.model_copy()
+
+
+def delete_operator_admin(
+    operator_id: str,
+    actor: Optional[OperatorPrincipal] = None,
+    supabase_client: Any = _UNSET,
+) -> bool:
+    """Elimina/revoca un operador autorizado impidiendo auto-eliminación o dejar 0 admins."""
+    client = _resolve_client(supabase_client)
+    all_ops = _fetch_all_operators(client)
+    existing = next((op for op in all_ops if op.id == operator_id), None)
+    if existing is None:
+        return False
+
+    if _is_same_operator(existing, actor):
+        raise ValueError(
+            "No podés eliminar tu propia cuenta de administrador."
+        )
+
+    if existing.rol == "admin" and existing.activo:
+        other_active_admins = [
+            op
+            for op in all_ops
+            if op.id != existing.id and op.rol == "admin" and op.activo
+        ]
+        if not other_active_admins:
+            raise ValueError(
+                "No se puede eliminar al último administrador activo del sistema."
+            )
+
+    if client:
+        try:
+            client.table("operadores_autorizados").delete().eq("id", operator_id).execute()
+        except Exception as exc:
+            logger.warning("No se pudo eliminar operador %s en Supabase: %s", operator_id, exc)
+            raise RuntimeError(f"Error al eliminar operador en Supabase: {exc}") from exc
+
+    _MEMORY_OPERATORS.pop(operator_id, None)
+    return True

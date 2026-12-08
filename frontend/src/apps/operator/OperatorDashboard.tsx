@@ -22,6 +22,7 @@ import {
   Settings,
   ShieldAlert,
   UserCheck,
+  Users,
   Volume2,
   VolumeX,
   WifiOff,
@@ -60,6 +61,12 @@ const AdminConfigCatalogPanel = lazy(() =>
   }))
 );
 
+const OperatorsAdminPanel = lazy(() =>
+  import("./OperatorsAdminPanel").then((m) => ({
+    default: m.OperatorsAdminPanel,
+  }))
+);
+
 function OperatorModuleFallback() {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-stone-200 bg-white px-6 py-14 shadow-sm">
@@ -71,7 +78,7 @@ function OperatorModuleFallback() {
   );
 }
 
-type Tab = "pedidos" | "moto" | "caja" | "config";
+type Tab = "pedidos" | "moto" | "caja" | "config" | "operadores";
 
 const DEFAULT_ORIGIN_LOCAL_ID = "11111111-1111-1111-1111-111111111111";
 const LIVE_SAFETY_POLL_MS = 45_000;
@@ -322,7 +329,7 @@ export function OperatorDashboard({
     return () => window.clearInterval(intervalId);
   }, [autoRefresh, signingOut, realtimeStatus, fetchPedidos]);
 
-  // Atajos de teclado Alt+1 / Alt+2 / Alt+3 / Alt+4 para cambiar rápido entre módulos
+  // Atajos de teclado Alt+1 / Alt+2 / Alt+3 / Alt+4 / Alt+5 para cambiar rápido entre módulos
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.altKey) return;
@@ -338,6 +345,9 @@ export function OperatorDashboard({
       } else if (e.key === "4") {
         e.preventDefault();
         setTab("config");
+      } else if (e.key === "5") {
+        e.preventDefault();
+        setTab("operadores");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -439,7 +449,7 @@ export function OperatorDashboard({
                 </span>
               </div>
               <p className="text-xs text-stone-400">
-                Saladillo • Coordinación Shop Shell, Panadería y Restobar • Atajos Alt+1 / Alt+2 / Alt+3 / Alt+4
+                Saladillo • Coordinación Shop Shell, Panadería y Restobar • Atajos Alt+1 / Alt+2 / Alt+3 / Alt+4 / Alt+5
               </p>
             </div>
           </div>
@@ -633,7 +643,7 @@ export function OperatorDashboard({
             </div>
           </div>
 
-          <nav className="grid grid-cols-2 gap-2 rounded-xl bg-stone-900 p-1.5 sm:grid-cols-4 lg:col-span-7">
+          <nav className="grid grid-cols-2 gap-2 rounded-xl bg-stone-900 p-1.5 sm:grid-cols-5 lg:col-span-7">
             <button
               type="button"
               onClick={() => setTab("pedidos")}
@@ -684,6 +694,19 @@ export function OperatorDashboard({
             >
               <Settings className="h-4 w-4 shrink-0" />
               <span>Config. y Catálogo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("operadores")}
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
+                tab === "operadores"
+                  ? "bg-amber-500 text-stone-950 shadow"
+                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
+              }`}
+            >
+              <Users className="h-4 w-4 shrink-0" />
+              <span>Operadores</span>
             </button>
           </nav>
         </div>
@@ -769,6 +792,10 @@ export function OperatorDashboard({
                   .catch(() => {});
               }}
             />
+          )}
+
+          {tab === "operadores" && (
+            <OperatorsAdminPanel currentUserEmail={userEmail} />
           )}
         </Suspense>
       </ChunkErrorBoundary>

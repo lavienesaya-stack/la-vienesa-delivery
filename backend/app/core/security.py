@@ -230,14 +230,18 @@ def is_authorized_operator(user_claims: dict[str, Any]) -> tuple[bool, str]:
     allowed_emails = settings.operator_allowed_emails_set
 
     meta_role = _extract_metadata_role(user_claims, allowed_roles)
+    db_role = _lookup_operator_in_supabase(user_id=user_id, email=email)
+
+    # Si figura como admin en tabla de operadores o metadata, prevalece admin
+    if meta_role == "admin" or db_role == "admin":
+        return True, "admin"
 
     if email and email in allowed_emails:
-        return True, (meta_role or "operador")
+        return True, (meta_role or db_role or "operador")
 
     if meta_role:
         return True, meta_role
 
-    db_role = _lookup_operator_in_supabase(user_id=user_id, email=email)
     if db_role:
         return True, db_role
 
@@ -265,3 +269,14 @@ def require_operator(
         email=str(claims.get("email") or "").strip(),
         role=role,
     )
+
+
+def require_admin_operator(
+    principal: OperatorPrincipal = Depends(require_operator),
+) -> OperatorPrincipal:
+    """Dependencia FastAPI que exige operador autenticado con rol 'admin'."""
+    if (principal.role or "").strip().lower() != "admin":
+        raise _forbidden(
+            "Solo los administradores pueden gestionar operadores autorizados."
+        )
+    return principal

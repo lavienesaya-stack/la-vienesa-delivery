@@ -1,6 +1,6 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Última actualización verificada:** 8 de diciembre de 2026 (4 ítems de Prioridad Alta resueltos: sin `N+1`, migración `012` caja global/local aplicada en producción, compresión de imágenes en Bloque C, KPI confirmada y `ChunkErrorBoundary`).  
+> **Última actualización verificada:** 8 de diciembre de 2026 (sobre commit `3b16c87` sincronizado en `origin/main` y desplegado en Vercel).  
 > **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
@@ -15,7 +15,7 @@
 - **Repositorio Git:**
   - Rama activa: `main` sincronizada con `origin/main` (desplegado automáticamente en Vercel).
   - Remoto: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
-  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`) y `688756a` (Supabase Realtime en `/operaciones`).
+  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`), `688756a` (Supabase Realtime) y `3b16c87` (cierre de los 4 ítems de Prioridad Alta).
 - **Dominio y DNS:**
   - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - **Base de Datos, Auth, Realtime y Storage (Supabase):**
@@ -23,10 +23,10 @@
   - **12 migraciones SQL versionadas** (`001` a `012`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `012_cierres_caja_alcance_global.sql` inclusive, ya aplicada y verificada en producción).
   - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos (con Realtime en `supabase_realtime` y lecturas relacionales/batch sin `N+1`), ítems, auditoría, comandas de ruta, cierres de caja (con alcance `GLOBAL` vs `LOCAL` sin colisión) y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
 - **Estado de calidad y auditoría productiva verificados (08/12/2026):**
-  - **Backend (`pytest -v`):** **64/64 tests aprobados** en `16.79s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
-  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `3.87s` (`1648` módulos transformados):
-    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-DuSTULC-.js` **`247.26 kB`** (**`77.34 kB` gzip**) — reducción de **-59.1%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
-    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` + `imageCompression` (`44.92 kB`), `OperatorDashboard` + `useOrdersRealtime` (`23.00 kB`), `OrdersBoard` (`22.76 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.17 kB`), `OperatorLogin` (`7.13 kB`), `OperatorAuthGuard` (`2.18 kB`).
+  - **Backend (`pytest -v`):** **70/70 tests aprobados** en `18.76s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
+  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `4.08s` (`1649` módulos transformados):
+    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-wr4rJ-J6.js` **`247.90 kB`** (**`77.47 kB` gzip**) — reducción de **-59.0%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
+    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` + `imageCompression` (`44.92 kB`), `OperatorDashboard` + `useOrdersRealtime` (`24.12 kB`), `OrdersBoard` (`22.76 kB`), `OperatorsAdminPanel` (`18.38 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.17 kB`), `OperatorLogin` (`6.85 kB`), `OperatorAuthGuard` (`2.21 kB`).
   - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 12 migraciones (`001`–`012`), 14 tablas con RLS, 12 políticas RLS, publicación `supabase_realtime` sobre `public.pedidos`, índices únicos parciales `uq_cierres_caja_global_fecha` / `uq_cierres_caja_local_fecha` y bucket público `productos-fotos` verificados en producción.
 
 ---
@@ -51,7 +51,8 @@ Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits cla
 | `de0a747` | **Regla de negocio operativa crítica:** confirmar comprobante pasa automáticamente el pedido a `confirmado`, y **solo pedidos confirmados** habilitan el despacho en **Comanda Moto** y contabilizan en **Control de Caja**. |
 | `e88d3d2` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
 | `688756a` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
-| `08/12/2026` | **Cierre de los 4 ítems de Prioridad Alta (`012_cierres_caja_alcance_global.sql`):** eliminación de consultas `N+1` en `order_service` y `operations_service` (`select("*, pedido_items(*)")` / batch `.in_()`), separación de cierres de caja `GLOBAL` vs `LOCAL` con índices únicos parciales, compresión automática de fotos `<canvas>` (`<= 1200px`, WebP/JPEG `<= 1.2 MB`) en Bloque C, alineación de KPI `Facturación confirmada` con `CONFIRMED_CASH_STATES` y `ChunkErrorBoundary` en todos los `<Suspense>`. |
+| `3b16c87` | **Cierre de los 4 ítems de Prioridad Alta (`012_cierres_caja_alcance_global.sql`):** eliminación de consultas `N+1` en `order_service` y `operations_service` (`select("*, pedido_items(*)")` / batch `.in_()`), separación de cierres de caja `GLOBAL` vs `LOCAL` con índices únicos parciales, compresión automática de fotos `<canvas>` (`<= 1200px`, WebP/JPEG `<= 1.2 MB`) en Bloque C, alineación de KPI `Facturación confirmada` con `CONFIRMED_CASH_STATES` y `ChunkErrorBoundary` en todos los `<Suspense>`. |
+| `08/12/2026` | **Panel de Gestión de Operadores (`admin`):** dependencia `require_admin_operator` (`403` para no-admin), endpoints `/api/v1/admin/me` y CRUD `/api/v1/admin/operadores` con protección anti-auto-bloqueo y último admin activo, pestaña lazy `OperatorsAdminPanel.tsx` (`Alt+5`) y 6 tests nuevos en `test_operators_admin.py` (`70/70` tests). |
 
 ---
 
@@ -165,17 +166,17 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
    - Algoritmo **Ray-Casting** (`point_in_polygon`) contra el cuadrante de Saladillo delimitado por **Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde** (`lng -59.7935..-59.7635`, `lat -35.6275..-35.6495`).
    - Geocodificación en 3 pasos: (1) diccionario local de ~50 calles/intersecciones/barrios/rutas de Saladillo (alturas `>= 4500` se clasifican fuera de perímetro), (2) consulta opcional a **Nominatim OSM** validada dentro del partido de Saladillo, (3) fallback seguro al centro urbano.
    - Lee tarifas vigentes (`tarifa_envio_dentro`, `tarifa_envio_fuera`) dinámicamente desde `admin_service.get_system_config()` (salvo override de settings en tests).
-4. **`order_service.py` (640 líneas):**
+4. **`order_service.py`:**
    - `create_order()`: soporta pedidos **multi-unidad**, valida cada ítem contra el horario/cocina vigente de su unidad (consultando `horarios_local` real si hay Supabase), cotiza envío, calcula subtotal/total/vuelto, genera resumen WhatsApp y persiste en `pedidos`, `pedido_items` y `pedido_eventos_auditoria` (re-sincronizando `numero_pedido` autoincremental devuelto por PostgreSQL).
    - `adjust_order_items_for_stock()`: elimina ítems (`sin_stock`) o reduce cantidades (`ajustado`), recalcula totales/vuelto, pasa el pedido a `ajuste_stock`, regenera el mensaje WhatsApp y sincroniza con Supabase.
    - `update_order_status()`: actualiza estado y `demora_estimada_min`, genera mensaje WhatsApp de demora opcional y registra auditoría.
    - `update_order_payment_receipt()`: actualiza `comprobante_verificado` y `comprobante_nota`. **Regla clave (`de0a747`):** al confirmar el comprobante (`comprobante_verificado = True`) de un pedido en estado `pendiente` o `ajuste_stock`, **cambia automáticamente el estado a `confirmado`**, habilitándolo para Control de Caja y Comanda Moto.
-   - `list_memory_orders()` y `get_order_by_id()`: consultan Supabase primero (con filtros `estado`, `fecha` en `-03:00` y `local_id` multi-unidad) y hacen fallback a `_MEMORY_ORDERS`.
-5. **`operations_service.py` (705 líneas):**
+   - `list_memory_orders()`, `get_orders_by_ids()` y `get_order_by_id()`: consultan Supabase **sin `N+1`** mediante `select("*, pedido_items(*)")` (con fallback batch `.in_("pedido_id", ids)` vía `_fetch_items_grouped_by_order()`), respetando filtros `estado`, `fecha` en `-03:00` y `local_id` multi-unidad, con fallback seguro a `_MEMORY_ORDERS`.
+5. **`operations_service.py`:**
    - `DISPATCH_ALLOWED_STATES = {"confirmado", "en_preparacion"}` y `CONFIRMED_CASH_STATES = {"confirmado", "en_preparacion", "en_ruta", "entregado"}`.
-   - `create_moto_route()`: rechaza pedidos no confirmados (`ValueError`), arma la comanda en el orden estricto **1° Shop Shell → 2° Panadería y Pastelería → 3° Restobar → 4° Entrega al domicilio**, omite unidades sin ítems activos, calcula efectivo a rendir, cambia pedidos a `en_ruta`, genera correlativo `MOTO-XXX` consultando Supabase y persiste en `comandas_ruta`, `comanda_paradas` y `pedido_eventos_auditoria`.
-   - `list_moto_routes()`: lee historial desde `comandas_ruta` + `comanda_paradas` en Supabase con fallback a `_MEMORY_ROUTES`.
-   - `calculate_daily_cash_close()` y `close_daily_cash()`: contabilizan solo `CONFIRMED_CASH_STATES`; en filtros por local específico desglosan pedidos combinados por ítem (`_compute_order_cash_contribution`) sin imputar ventas de otras unidades; leen y persisten cierres en `cierres_caja_diario` vía `upsert(..., on_conflict="local_id,fecha_operativa")`.
+   - `create_moto_route()`: resuelve todos los pedidos en lote (`get_orders_by_ids()`), rechaza pedidos no confirmados (`ValueError`), arma la comanda en el orden estricto **1° Shop Shell → 2° Panadería y Pastelería → 3° Restobar → 4° Entrega al domicilio**, omite unidades sin ítems activos, calcula efectivo a rendir, cambia pedidos a `en_ruta`, genera correlativo `MOTO-XXX` consultando Supabase y persiste en `comandas_ruta`, `comanda_paradas` y `pedido_eventos_auditoria`.
+   - `list_moto_routes()`: lee historial **sin `N+1`** mediante `select("*, comanda_paradas(*)")` (o 1 batch `.in_("comanda_id", ids)`) + 1 sola llamada `get_orders_by_ids()` para todas las paradas, con fallback a `_MEMORY_ROUTES`.
+   - `calculate_daily_cash_close()` y `close_daily_cash()`: contabilizan solo `CONFIRMED_CASH_STATES`; en filtros por local específico desglosan pedidos combinados por ítem (`_compute_order_cash_contribution`) sin imputar ventas de otras unidades; separan alcance `GLOBAL` (`local_id = None`) vs `LOCAL` (`local_id = <uuid>`) sobre `cierres_caja_diario` (migración `012`) sin colisión entre cierre global y `RESTOBAR`.
    - `export_daily_cash_csv()`: genera reporte CSV completo de pedidos del día + bloque de totales de cierre.
 6. **`admin_service.py` (651 líneas):**
    - **Bloque A (`configuracion_sistema`):** lectura y upsert de `bank_alias`, `bank_cbu`, `bank_titular`, `whatsapp_operaciones`, `tarifa_envio_dentro`, `tarifa_envio_fuera`.
@@ -212,17 +213,21 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 | `GET` / `POST` | `/api/v1/admin/productos` | **Operador** | `admin.py` | Lista todos los productos (activos/inactivos) y crea nuevos (Bloque C). |
 | `POST` | `/api/v1/admin/productos/upload-imagen` | **Operador** | `admin.py` | Sube foto de producto (multipart) al bucket `productos-fotos`. |
 | `PUT` / `PATCH` / `DELETE` | `/api/v1/admin/productos/{producto_id}` | **Operador** | `admin.py` | Edita o elimina (o soft-delete) un producto. |
+| `GET` | `/api/v1/admin/me` | **Operador** | `admin.py` | Identidad y rol real (`user_id`, `email`, `role`) del operador autenticado. |
+| `GET` / `POST` | `/api/v1/admin/operadores` | **Admin** | `admin.py` | Lista y autoriza operadores en `public.operadores_autorizados` (`403` para no-admin, `409` duplicado). |
+| `PUT` / `PATCH` / `DELETE` | `/api/v1/admin/operadores/{operator_id}` | **Admin** | `admin.py` | Edita rol/estado/nombre o revoca acceso con protección anti-auto-bloqueo y último admin. |
 
-#### Suite de Pruebas Automatizadas (`backend/tests/` — 61 tests aprobados)
+#### Suite de Pruebas Automatizadas (`backend/tests/` — 70 tests aprobados)
 1. `test_admin_config_catalog.py` (6 tests): Bloque A/B/C, reflejo en catálogo/pedidos/WhatsApp, persistencia Supabase mockeada, `imagen_url` y subida de imagen con validaciones MIME/tamaño.
 2. `test_api_endpoints.py` (6 tests): health, 3 unidades exactas, filtros de catálogo, config pago, cotizar envío y flujo end-to-end multi-unidad (crear → verificar comprobante → comanda moto → caja).
 3. `test_auth_security.py` (20 tests): `401` sin Bearer en 12 endpoints privados, `401` con token inválido/expirado, `401` sin `JWT_SECRET` si Supabase rechaza, `403` para usuario autenticado no operador, `200` por rol/email/tabla `operadores_autorizados` y acceso público intacto.
 4. `test_catalog_supabase.py` (3 tests): lectura real de locales/categorías/productos desde Supabase y fallback limpio ante errores de red o cliente `None`.
-5. `test_operations_center.py` (9 tests): demora + WhatsApp, verificación de comprobante + auto-confirmación, filtros estado/fecha, sync Supabase de stock/pedidos/rutas/caja, orden estricto de retiro moto, pedidos combinados en caja por local y exportación CSV.
-6. `test_order_recalculation.py` (4 tests): recálculo sin stock, pedidos multi-unidad validando las 3 unidades, rechazo tras corte cocina `23:00` y persistencia Supabase con fallback.
-7. `test_schedule_service.py` (6 tests): bordes de corte `22:59`, `23:00`, `>23:00` y horarios por defecto de Panadería y Shop Shell.
-8. `test_whatsapp_service.py` (2 tests): formato WhatsApp simple y desglose multi-unidad.
-9. `test_zone_service.py` (5 tests): Ray-Casting dentro/fuera perímetro Saladillo, diccionario local, recargo configurable y Nominatim con fallback.
+5. `test_operations_center.py` (12 tests): demora + WhatsApp, verificación de comprobante + auto-confirmación, filtros estado/fecha, sync Supabase de stock/pedidos/rutas/caja, orden estricto de retiro moto, pedidos combinados en caja por local, exportación CSV, consultas por lote sin `N+1` en pedidos y rutas, y coexistencia sin colisión entre cierre de caja `GLOBAL` (`ALL`) y `LOCAL` (`RESTOBAR`).
+6. `test_operators_admin.py` (6 tests): bloqueo `401` sin token y `403` para `operador`/`supervisor`, resolución de rol `admin` desde DB con `OPERATOR_ALLOWED_EMAILS`, CRUD completo + filtros + `409`/`422`/`404`, prevención de auto-bloqueo y último admin activo, y error FK `auth.users` (`23503`).
+7. `test_order_recalculation.py` (4 tests): recálculo sin stock, pedidos multi-unidad validando las 3 unidades, rechazo tras corte cocina `23:00` y persistencia Supabase con fallback.
+8. `test_schedule_service.py` (6 tests): bordes de corte `22:59`, `23:00`, `>23:00` y horarios por defecto de Panadería y Shop Shell.
+9. `test_whatsapp_service.py` (2 tests): formato WhatsApp simple y desglose multi-unidad.
+10. `test_zone_service.py` (5 tests): Ray-Casting dentro/fuera perímetro Saladillo, diccionario local, recargo configurable y Nominatim con fallback.
 
 ---
 
@@ -254,7 +259,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 - `OperatorDashboard.tsx`:
   - Cabecera oscura de escritorio con logo, email del operador y botón *Cerrar sesión*, selector de unidad de negocio (`ALL` o local individual), indicador de estado Realtime (`En vivo` / `Conectando...` / `Respaldo (10s)` / `Pausado`), toggle `Auto-actualizar`, botón `Sonido ON/OFF` (doble tono `880 Hz → 1174.66 Hz` vía Web Audio API) y tarjeta pulsante `+{N} NUEVO` clicable.
   - Deduplicación de requests en vuelo (`inFlightRef` + `pendingRefreshRef` + `requestSeqRef`) y polling inteligente (`45s` de respaldo silencioso cuando Realtime está `En vivo`, `10s` automáticos si cae a `Respaldo`).
-  - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación confirmada* alineada con `CONFIRMED_CASH_STATES` + subtítulo de monto sin confirmar) y navegación por 4 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4`, cargando cada módulo bajo demanda con `ChunkErrorBoundary` + `React.lazy` + `Suspense`. Pasa `selectedLocalId` (`ALL` o unidad) a `DailyCashClosePanel` para operar cierres `GLOBAL` o `LOCAL`.
+  - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación confirmada* alineada con `CONFIRMED_CASH_STATES` + subtítulo de monto sin confirmar) y navegación por 5 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4` / `Alt+5`, cargando cada módulo bajo demanda con `ChunkErrorBoundary` + `React.lazy` + `Suspense`. Pasa `selectedLocalId` (`ALL` o unidad) a `DailyCashClosePanel` para operar cierres `GLOBAL` o `LOCAL`.
 - `OrdersBoard.tsx` (594 líneas): bandeja densa con filtros por estado, buscador por `#pedido`/cliente/calle/teléfono, ítems agrupados por unidad para coordinar telefónicamente, selector de demora (`25/35/45/60` min) + envío WhatsApp, verificación de comprobante con nota editable (que al confirmar pasa el pedido a `confirmado`), avance rápido de estado y apertura de ajuste de stock.
 - `StockAdjustmentModal.tsx`: edición rápida por faltante de stock con recálculo en vivo y regeneración de resumen WhatsApp para avisar al cliente.
 - `MotoDispatchPanel.tsx` (739 líneas):
@@ -267,6 +272,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
   - **Bloque A:** edición en vivo de Alias, CBU, Titular, WhatsApp de operaciones y tarifas de envío dentro/fuera de perímetro.
   - **Bloque B:** edición de horarios de apertura, cierre, corte de cocina y estado activo por cada una de las 3 unidades.
   - **Bloque C:** gestor completo de catálogo por comercio con buscador, alta de productos, edición inline, activación/desactivación, eliminación y **carga directa de foto de producto** con validación y compresión automática previa en navegador (`prepareProductImageForUpload`, `<= 1200px` / `<= 1.2 MB` WebP/JPEG) antes de subir a Supabase Storage.
+- `OperatorsAdminPanel.tsx`: panel de gestión de operadores (`Alt+5`, exclusivo rol `admin`, cargado con `React.lazy`) con búsqueda, filtros (`Todos`/`Activos`/`Inactivos`), formulario de alta (`email`, `nombre`, `rol`, `user_id` opcional, `activo`), cambio rápido de rol, activación/desactivación, revocación con confirmación en 2 pasos, aviso de sincronización con `auth.users` y protecciones anti-auto-bloqueo en UI y backend.
 - `orderUtils.ts`: constantes de orden operativo, etiquetas de estados, agrupación por unidad y helpers de enlaces WhatsApp.
 
 ---
@@ -336,4 +342,3 @@ Relevamiento directo sobre el código actual (diciembre 2026):
 ### Prioridad Baja (Expansión del Ecosistema La Vienesa)
 4. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
 5. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
-6. **Panel de gestión de operadores (`admin`):** permitir dar de alta/baja operadores en `public.operadores_autorizados` desde el propio panel sin pasar por el SQL Editor de Supabase.

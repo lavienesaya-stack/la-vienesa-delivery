@@ -13,6 +13,10 @@ import type {
   HorarioUnidadAdminUpdatePayload,
   Local,
   MetodoPago,
+  OperadorAutorizado,
+  OperadorAutorizadoCreatePayload,
+  OperadorAutorizadoUpdatePayload,
+  OperatorProfile,
   Pedido,
   Producto,
   ProductoAdminCreatePayload,
@@ -532,6 +536,49 @@ export const api = {
   eliminarProductoAdmin: (id: string) =>
     authRequest<{ ok?: boolean; id?: string; detail?: string } | void>(
       `/admin/productos/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+      }
+    ),
+
+  // --- Identidad y Gestión de Operadores Autorizados (solo rol 'admin') ---
+  obtenerPerfilOperador: () => authRequest<OperatorProfile>("/admin/me"),
+
+  listarOperadoresAdmin: (params?: { activo?: boolean; search?: string }) => {
+    const query = new URLSearchParams();
+    if (typeof params?.activo === "boolean") {
+      query.set("activo", String(params.activo));
+    }
+    if (params?.search?.trim()) {
+      query.set("search", params.search.trim());
+    }
+    const qs = query.toString();
+    return authRequest<OperadorAutorizado[]>(
+      qs ? `/admin/operadores?${qs}` : "/admin/operadores"
+    );
+  },
+
+  crearOperadorAdmin: (payload: OperadorAutorizadoCreatePayload) =>
+    authRequest<OperadorAutorizado>("/admin/operadores", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  actualizarOperadorAdmin: (
+    id: string,
+    payload: OperadorAutorizadoUpdatePayload
+  ) =>
+    authRequest<OperadorAutorizado>(
+      `/admin/operadores/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  eliminarOperadorAdmin: (id: string) =>
+    authRequest<{ deleted: boolean; id: string }>(
+      `/admin/operadores/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
       }

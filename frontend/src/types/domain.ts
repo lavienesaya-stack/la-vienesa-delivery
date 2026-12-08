@@ -308,3 +308,37 @@ export interface CierreCaja {
   diferencia: number;
   observaciones: string;
 }
+
+export type RolOperador = "admin" | "operador" | "supervisor";
+
+export interface OperatorProfile {
+  user_id: string;
+  email: string;
+  role: RolOperador | string;
+}
+
+export interface OperadorAutorizado {
+  id: string;
+  user_id: string | null;
+  email: string;
+  nombre: string;
+  rol: RolOperador;
+  activo: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface OperadorAutorizadoCreatePayload {
+  email: string;
+  nombre?: string;
+  rol: RolOperador;
+  activo?: boolean;
+  user_id?: string | null;
+}
+
+export interface OperadorAutorizadoUpdatePayload {
+  nombre?: string;
+  rol?: RolOperador;
+  activo?: boolean;
+  user_id?: string | null;
+}
