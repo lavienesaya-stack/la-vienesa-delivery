@@ -158,7 +158,7 @@ function ProductThumbnail({
 
   return (
     <div
-      className={`flex ${sizeClass} shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-stone-100 text-stone-400`}
+      className={`flex ${sizeClass} shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-stone-100 text-stone-500`}
     >
       {showImage ? (
         <img
@@ -767,16 +767,16 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
   return (
     <div className="space-y-5">
       {/* Barra superior del módulo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-3.5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/90 bg-white px-5 py-3.5 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-amber-400">
-            <Settings2 className="h-5 w-5" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#141210] text-amber-400">
+            <Settings2 className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-extrabold text-stone-900">
+            <h2 className="text-base font-extrabold text-stone-950">
               Configuración Operativa y Catálogo de Comercios
             </h2>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-stone-600">
               Administración centralizada de datos bancarios, tarifas de envío, horarios y precios por unidad de negocio.
             </p>
           </div>
@@ -786,9 +786,12 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
           type="button"
           onClick={loadAll}
           disabled={loadingAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 transition hover:bg-stone-50 disabled:opacity-60"
+          className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loadingAll ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loadingAll ? "animate-spin" : ""}`}
+            aria-hidden="true"
+          />
           Recargar datos
         </button>
       </div>
@@ -853,67 +856,87 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
         <form onSubmit={handleSaveConfig} className="space-y-4">
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-bold text-stone-700">
+              <label
+                htmlFor="cfg-bank-alias"
+                className="mb-1 block text-xs font-bold text-stone-800"
+              >
                 Alias Bancario
               </label>
               <input
+                id="cfg-bank-alias"
                 type="text"
                 value={configForm.bank_alias}
                 onChange={(e) => updateConfigField("bank_alias", e.target.value)}
                 placeholder="LAVIENESA.SALADILLO"
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 font-mono text-sm font-semibold text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 font-mono text-sm font-semibold text-stone-950 transition-colors focus:border-amber-700 focus:bg-white"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-stone-700">
+              <label
+                htmlFor="cfg-bank-cbu"
+                className="mb-1 block text-xs font-bold text-stone-800"
+              >
                 CBU / CVU
               </label>
               <input
+                id="cfg-bank-cbu"
                 type="text"
                 value={configForm.bank_cbu}
                 onChange={(e) => updateConfigField("bank_cbu", e.target.value)}
                 placeholder="0110444220044400123456"
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 font-mono text-sm font-semibold text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 font-mono text-sm font-semibold text-stone-950 transition-colors focus:border-amber-700 focus:bg-white"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-stone-700">
+              <label
+                htmlFor="cfg-bank-titular"
+                className="mb-1 block text-xs font-bold text-stone-800"
+              >
                 Titular de la Cuenta
               </label>
               <input
+                id="cfg-bank-titular"
                 type="text"
                 value={configForm.bank_titular}
                 onChange={(e) => updateConfigField("bank_titular", e.target.value)}
                 placeholder="La Vienesa S.R.L."
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 text-sm font-semibold text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 text-sm font-semibold text-stone-950 transition-colors focus:border-amber-700 focus:bg-white"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-stone-700">
+              <label
+                htmlFor="cfg-whatsapp-ops"
+                className="mb-1 block text-xs font-bold text-stone-800"
+              >
                 WhatsApp Centro de Operaciones
               </label>
               <input
+                id="cfg-whatsapp-ops"
                 type="text"
                 value={configForm.whatsapp_operaciones}
                 onChange={(e) =>
                   updateConfigField("whatsapp_operaciones", e.target.value)
                 }
                 placeholder="5492344400000"
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 font-mono text-sm font-semibold text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 font-mono text-sm font-semibold text-stone-950 transition-colors focus:border-amber-700 focus:bg-white"
               />
-              <span className="mt-1 block text-[11px] text-stone-400">
+              <span className="mt-1 block text-[11px] font-medium text-stone-600">
                 Solo dígitos con código país (ej: 5492344400000)
               </span>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-stone-700">
+              <label
+                htmlFor="cfg-tarifa-dentro"
+                className="mb-1 block text-xs font-bold text-stone-800"
+              >
                 Tarifa Dentro del Perímetro ($ ARS)
               </label>
               <input
+                id="cfg-tarifa-dentro"
                 type="number"
                 min={0}
                 step={50}
@@ -921,18 +944,22 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                 onChange={(e) =>
                   updateConfigField("tarifa_envio_dentro", Number(e.target.value))
                 }
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 font-mono text-sm font-bold text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 font-mono text-sm font-bold text-stone-950 tabular-nums transition-colors focus:border-amber-700 focus:bg-white"
               />
-              <span className="mt-1 block text-[11px] text-stone-400">
+              <span className="mt-1 block text-[11px] font-medium text-stone-600 tabular-nums">
                 Vigente: {formatARS(Number(configForm.tarifa_envio_dentro) || 0)}
               </span>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-stone-700">
+              <label
+                htmlFor="cfg-tarifa-fuera"
+                className="mb-1 block text-xs font-bold text-stone-800"
+              >
                 Tarifa Fuera del Perímetro ($ ARS)
               </label>
               <input
+                id="cfg-tarifa-fuera"
                 type="number"
                 min={0}
                 step={50}
@@ -940,18 +967,18 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                 onChange={(e) =>
                   updateConfigField("tarifa_envio_fuera", Number(e.target.value))
                 }
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 font-mono text-sm font-bold text-stone-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 font-mono text-sm font-bold text-stone-950 tabular-nums transition-colors focus:border-amber-700 focus:bg-white"
               />
-              <span className="mt-1 block text-[11px] text-stone-400">
+              <span className="mt-1 block text-[11px] font-medium text-stone-600 tabular-nums">
                 Vigente: {formatARS(Number(configForm.tarifa_envio_fuera) || 0)}
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
-            <span className="text-xs text-stone-500">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-3">
+            <span className="text-xs text-stone-600">
               Última modificación por:{" "}
-              <strong className="font-mono text-stone-700">
+              <strong className="font-mono text-stone-900">
                 {configForm.updated_by || "sistema"}
               </strong>
             </span>
@@ -959,9 +986,9 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
             <button
               type="submit"
               disabled={savingConfig}
-              className="inline-flex items-center gap-2 rounded-xl bg-stone-950 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-stone-800 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl bg-[#141210] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Save className="h-4 w-4 text-amber-400" />
+              <Save className="h-4 w-4 text-amber-400" aria-hidden="true" />
               {savingConfig ? "Guardando..." : "Guardar Configuración"}
             </button>
           </div>
@@ -1017,11 +1044,11 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                         <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
                         {h.local_nombre}
                       </span>
-                      <span className="font-mono text-[11px] uppercase text-stone-400">
+                      <span className="font-mono text-[11px] font-semibold uppercase text-stone-600">
                         {h.local_tipo}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-stone-500">{meta.direccion}</p>
+                    <p className="mt-1 text-[11px] font-medium text-stone-600">{meta.direccion}</p>
                   </div>
 
                   {/* Apertura */}
@@ -1035,7 +1062,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                       onChange={(e) =>
                         updateHorarioField(h.local_id, "hora_apertura", e.target.value)
                       }
-                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-700"
                     />
                   </div>
 
@@ -1050,7 +1077,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                       onChange={(e) =>
                         updateHorarioField(h.local_id, "hora_cierre", e.target.value)
                       }
-                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-700"
                     />
                   </div>
 
@@ -1082,7 +1109,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                           e.target.value || null
                         )
                       }
-                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-700"
                     />
                   </div>
 
@@ -1227,7 +1254,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                   setNewProduct((p) => ({ ...p, sku: e.target.value.toUpperCase() }))
                 }
                 placeholder="RES-HAM-01"
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase text-stone-900 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold uppercase text-stone-900 focus:border-amber-700"
               />
             </div>
 
@@ -1242,7 +1269,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                   setNewProduct((p) => ({ ...p, nombre: e.target.value }))
                 }
                 placeholder="Ej: Milanesa Napolitana con Fritas"
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-900 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-900 focus:border-amber-700"
               />
             </div>
 
@@ -1257,7 +1284,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                   setNewProduct((p) => ({ ...p, descripcion: e.target.value }))
                 }
                 placeholder="Detalle breve para el cliente"
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-amber-700"
               />
             </div>
 
@@ -1276,7 +1303,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                     requiere_cocina: cat ? cat.requiere_cocina : p.requiere_cocina,
                   }));
                 }}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-semibold text-stone-900 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-semibold text-stone-900 focus:border-amber-700"
               >
                 {categorias.length === 0 ? (
                   <option value="">Sin categorías cargadas</option>
@@ -1303,7 +1330,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                   setNewProduct((p) => ({ ...p, precio_base: e.target.value }))
                 }
                 placeholder="9500"
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-stone-900 focus:border-amber-700"
               />
             </div>
           </div>
@@ -1345,7 +1372,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                     setNewProduct((p) => ({ ...p, imagen_url: e.target.value }))
                   }
                   placeholder="https://... (o subí una imagen desde tu PC)"
-                  className="w-full rounded-lg border border-stone-300 bg-stone-50/50 px-2.5 py-1 text-xs text-stone-800 focus:border-amber-500 focus:bg-white focus:outline-none"
+                  className="w-full rounded-lg border border-stone-300 bg-stone-50/50 px-2.5 py-1 text-xs text-stone-800 focus:border-amber-700 focus:bg-white"
                 />
                 {newProduct.imagen_url && (
                   <button
@@ -1408,14 +1435,21 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
 
         {/* Barra de búsqueda y filtro de tabla */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="relative min-w-[240px] flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+          <div className="relative min-w-[220px] flex-1 max-w-md">
+            <label htmlFor="catalog-search-input" className="sr-only">
+              Buscar productos por nombre, SKU o categoría
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-500"
+              aria-hidden="true"
+            />
             <input
+              id="catalog-search-input"
               type="text"
               value={searchCatalog}
               onChange={(e) => setSearchCatalog(e.target.value)}
               placeholder={`Buscar en ${selectedUnitMeta.nombre} por nombre, SKU o categoría...`}
-              className="w-full rounded-xl border border-stone-300 bg-white py-1.5 pl-8 pr-3 text-xs text-stone-800 focus:border-amber-500 focus:outline-none"
+              className="w-full rounded-xl border border-stone-300 bg-white py-1.5 pl-8 pr-3 text-xs text-stone-900 placeholder:text-stone-500 transition-colors focus:border-amber-700"
             />
           </div>
 
@@ -1458,7 +1492,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                 <tr>
                   <td
                     colSpan={7}
-                    className="px-4 py-8 text-center text-xs font-semibold text-stone-400"
+                    className="px-4 py-8 text-center text-xs font-semibold text-stone-600"
                   >
                     No hay productos cargados para {selectedUnitMeta.nombre} con el filtro actual.
                   </td>
@@ -1513,7 +1547,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                                   }
                                 }}
                                 aria-label={`Nombre de ${prod.sku}`}
-                                className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-bold text-stone-900 focus:border-amber-500 focus:outline-none"
+                                className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-bold text-stone-900 focus:border-amber-700"
                               />
                             </div>
                             <input
@@ -1530,7 +1564,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                               }}
                               placeholder="Sin descripción"
                               aria-label={`Descripción de ${prod.sku}`}
-                              className="w-full rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-[11px] text-stone-500 hover:border-stone-200 focus:border-amber-500 focus:bg-white focus:text-stone-800 focus:outline-none"
+                              className="w-full rounded-lg border border-transparent bg-transparent px-2 py-0.5 text-[11px] text-stone-500 hover:border-stone-200 focus:border-amber-700 focus:bg-white focus:text-stone-900"
                             />
 
                             {/* Controles de foto en modo edición inline */}
@@ -1567,7 +1601,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                                 }}
                                 placeholder="Pegar URL de foto..."
                                 aria-label={`URL de foto de ${prod.sku}`}
-                                className="min-w-[140px] flex-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-stone-600 focus:border-amber-500 focus:text-stone-900 focus:outline-none"
+                                className="min-w-[140px] flex-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-stone-600 focus:border-amber-700 focus:text-stone-900"
                               />
 
                               {d.imagen_url.trim() && (
@@ -1597,7 +1631,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                             updateProductDraft(prod, { categoria_id: e.target.value })
                           }
                           aria-label={`Categoría de ${prod.sku}`}
-                          className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs font-semibold text-stone-800 focus:border-amber-500 focus:outline-none"
+                          className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs font-semibold text-stone-800 focus:border-amber-700"
                         >
                           {!categorias.some((c) => c.id === d.categoria_id) && (
                             <option value={d.categoria_id}>
@@ -1629,7 +1663,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                             }
                           }}
                           aria-label={`Precio de ${prod.sku}`}
-                          className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1 font-mono text-xs font-extrabold text-stone-900 focus:border-amber-500 focus:outline-none"
+                          className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1 font-mono text-xs font-extrabold text-stone-900 focus:border-amber-700"
                         />
                       </td>
 
@@ -1700,8 +1734,8 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                               Guardado
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-stone-400">
-                              <Pencil className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-600">
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
                               Editable
                             </span>
                           )}
@@ -1712,7 +1746,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleDeleteProduct(prod.id)}
-                                className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white hover:bg-red-700"
+                                className="cursor-pointer rounded bg-red-700 px-1.5 py-0.5 text-[10px] font-extrabold text-white transition-colors hover:bg-red-800"
                               >
                                 Sí
                               </button>
@@ -1720,7 +1754,7 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                                 type="button"
                                 disabled={busy}
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="rounded px-1 py-0.5 text-[10px] font-bold text-stone-600 hover:bg-stone-200"
+                                className="cursor-pointer rounded px-1 py-0.5 text-[10px] font-bold text-stone-700 transition-colors hover:bg-stone-200"
                               >
                                 No
                               </button>
@@ -1729,11 +1763,12 @@ export function AdminConfigCatalogPanel({ locales = [], onCatalogUpdated }: Prop
                             <button
                               type="button"
                               disabled={busy}
+                              aria-label={`Eliminar producto ${prod.nombre}`}
                               onClick={() => setConfirmDeleteId(prod.id)}
                               title="Eliminar producto"
-                              className="ml-1 rounded-lg border border-stone-200 p-1 text-stone-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                              className="ml-1 cursor-pointer rounded-lg border border-stone-300 p-1 text-stone-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                           )}
                         </div>

@@ -2,6 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Sistema de Diseño La VienesaYa — Identidad cálida + Operaciones de alta densidad */
+  --lv-brand-crimson: #c81e1e;
+  --lv-brand-amber: #f59e0b;
+  --lv-brand-amber-deep: #b45309;
+  --lv-brand-ink: #171412;
+
+  /* Superficies App Cliente (editorial cálido / food delivery) */
+  --lv-customer-bg: #faf6f0;
+  --lv-customer-surface: #ffffff;
+  --lv-customer-surface-alt: #f5efe6;
+  --lv-customer-border: #e7dfd5;
+
+  /* Superficies Centro de Operaciones (alta densidad PC Windows) */
+  --lv-ops-bg: #f3f1ed;
+  --lv-ops-header: #141210;
+  --lv-ops-surface: #ffffff;
+  --lv-ops-border: #ddd8d0;
+
+  /* Foco accesible WCAG AA/AAA */
+  --lv-focus-ring: #b45309;
+  --lv-focus-ring-dark: #fbbf24;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 1.5rem;
+    scroll-padding-bottom: 6.5rem;
+  }
+
+  /* Cursor explícito en controles interactivos habilitados (Pre-Delivery Checklist) */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  a[href],
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Estados de foco visibles para navegación con teclado */
+  :is(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--lv-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lv-dark-surface :is(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline-color: var(--lv-focus-ring-dark);
+  }
+}
+
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {
     display: none;
@@ -10,12 +68,15 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @keyframes slideUpFade {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -24,7 +85,26 @@
 }
 
 .animate-slide-up {
-  animation: slideUpFade 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideUpFade 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Soporte estricto para prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-slide-up {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 @media print {

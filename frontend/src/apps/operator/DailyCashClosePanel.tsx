@@ -279,32 +279,36 @@ export function DailyCashClosePanel({
   return (
     <div className="space-y-5">
       {/* Cabecera con selector de fecha, estado de caja y exportación CSV */}
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-              <Calculator className="h-5 w-5" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900">
+              <Calculator className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-stone-900">
+              <h2 className="text-lg font-extrabold text-stone-950">
                 Control de Caja y Pedidos Entregados por Día
               </h2>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-stone-600">
                 Facturación de productos, ingresos por envío, conciliación de
                 transferencias y cierre de turno
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-700">
-              <Calendar className="h-4 w-4 text-stone-500" />
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="cash-fecha-operativa"
+              className="inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-800"
+            >
+              <Calendar className="h-4 w-4 text-stone-600" aria-hidden="true" />
               <span>Fecha:</span>
               <input
+                id="cash-fecha-operativa"
                 type="date"
                 value={fechaOperativa}
                 onChange={(e) => setFechaOperativa(e.target.value)}
-                className="bg-transparent font-mono text-xs font-extrabold text-stone-900 focus:outline-none"
+                className="cursor-pointer bg-transparent font-mono text-xs font-extrabold text-stone-950"
               />
             </label>
 
@@ -312,9 +316,12 @@ export function DailyCashClosePanel({
               type="button"
               onClick={loadResumen}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
               Actualizar
             </button>
 
@@ -322,17 +329,17 @@ export function DailyCashClosePanel({
               type="button"
               onClick={handleExportCsv}
               disabled={exporting}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-700 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {exporting ? "Exportando..." : "Exportar CSV"}
             </button>
 
             <span
-              className={`rounded-full px-3 py-1.5 text-xs font-extrabold uppercase ${
+              className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-extrabold uppercase ${
                 resumen.estado === "cerrada"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-amber-100 text-amber-900"
+                  ? "border-emerald-300 bg-emerald-100 text-emerald-900"
+                  : "border-amber-300 bg-amber-100 text-amber-950"
               }`}
             >
               Turno {resumen.estado}
@@ -341,8 +348,11 @@ export function DailyCashClosePanel({
         </div>
 
         {errorMsg && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+          <div
+            role="alert"
+            className="mt-4 flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -350,57 +360,57 @@ export function DailyCashClosePanel({
         {/* Tarjetas métricas del día */}
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-6">
           <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
-            <p className="text-[11px] font-bold uppercase text-stone-500">
+            <p className="text-[11px] font-bold uppercase text-stone-600">
               Pedidos Entregados
             </p>
-            <p className="mt-1 font-mono text-2xl font-black text-emerald-700">
+            <p className="mt-1 font-mono text-2xl font-black text-emerald-800 tabular-nums">
               {statsCalculados.cantidadEntregados}
             </p>
-            <p className="text-[11px] text-stone-500">
+            <p className="text-[11px] font-medium text-stone-600 tabular-nums">
               de {resumen.cantidad_pedidos} válidos
             </p>
           </div>
 
           <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
-            <p className="text-[11px] font-bold uppercase text-stone-500">
+            <p className="text-[11px] font-bold uppercase text-stone-600">
               Facturación Productos
             </p>
-            <p className="mt-1 font-mono text-xl font-black text-stone-900">
+            <p className="mt-1 font-mono text-xl font-black text-stone-950 tabular-nums">
               {formatARS(statsCalculados.facturacionProductos)}
             </p>
-            <p className="text-[11px] text-stone-500">
+            <p className="text-[11px] font-medium text-stone-600 tabular-nums">
               Bruto total: {formatARS(resumen.total_ventas_brutas)}
             </p>
           </div>
 
           <div className="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
-            <p className="text-[11px] font-bold uppercase text-stone-500">
+            <p className="text-[11px] font-bold uppercase text-stone-600">
               Ingresos por Envío
             </p>
-            <p className="mt-1 font-mono text-xl font-black text-stone-900">
+            <p className="mt-1 font-mono text-xl font-black text-stone-950 tabular-nums">
               {formatARS(statsCalculados.totalEnvios)}
             </p>
-            <p className="text-[11px] text-stone-500">Tarifa + recargos zona</p>
+            <p className="text-[11px] font-medium text-stone-600">Tarifa + recargos zona</p>
           </div>
 
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
-            <p className="text-[11px] font-bold uppercase text-emerald-800">
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50/75 p-3.5">
+            <p className="text-[11px] font-bold uppercase text-emerald-900">
               Efectivo Esperado
             </p>
-            <p className="mt-1 font-mono text-xl font-black text-emerald-800">
+            <p className="mt-1 font-mono text-xl font-black text-emerald-900 tabular-nums">
               {formatARS(resumen.total_efectivo_esperado)}
             </p>
-            <p className="text-[11px] text-emerald-700">A rendir en caja/moto</p>
+            <p className="text-[11px] font-semibold text-emerald-800">A rendir en caja/moto</p>
           </div>
 
-          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5">
-            <p className="text-[11px] font-bold uppercase text-sky-900">
+          <div className="rounded-xl border border-sky-300 bg-sky-50/75 p-3.5">
+            <p className="text-[11px] font-bold uppercase text-sky-950">
               Transf. Verificadas
             </p>
-            <p className="mt-1 font-mono text-xl font-black text-sky-900">
+            <p className="mt-1 font-mono text-xl font-black text-sky-950 tabular-nums">
               {formatARS(statsCalculados.transferenciasVerificadasMonto)}
             </p>
-            <p className="text-[11px] font-semibold text-sky-700">
+            <p className="text-[11px] font-semibold text-sky-900 tabular-nums">
               {statsCalculados.transferenciasVerificadasCount} comprobantes OK
             </p>
           </div>
@@ -413,13 +423,13 @@ export function DailyCashClosePanel({
                 : "border-stone-200 bg-stone-50"
             }`}
           >
-            <p className="text-[11px] font-bold uppercase text-red-800">
+            <p className="text-[11px] font-bold uppercase text-red-900">
               Transf. Pendientes
             </p>
-            <p className="mt-1 font-mono text-xl font-black text-red-700">
+            <p className="mt-1 font-mono text-xl font-black text-red-800 tabular-nums">
               {formatARS(statsCalculados.transferenciasPendientesMonto)}
             </p>
-            <p className="text-[11px] font-semibold text-red-700">
+            <p className="text-[11px] font-semibold text-red-800 tabular-nums">
               {statsCalculados.transferenciasPendientesCount} por verificar
             </p>
           </div>
@@ -428,36 +438,44 @@ export function DailyCashClosePanel({
         {/* Formulario de cierre de turno */}
         <div className="mt-5 grid grid-cols-1 items-end gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4 md:grid-cols-12">
           <div className="md:col-span-3">
-            <label className="mb-1 block text-xs font-bold text-stone-700">
+            <label
+              htmlFor="cash-efectivo-real"
+              className="mb-1 block text-xs font-bold text-stone-800"
+            >
               Efectivo Real Contado ($)
             </label>
             <input
+              id="cash-efectivo-real"
               type="number"
               value={efectivoReal}
               onChange={(e) => setEfectivoReal(e.target.value)}
-              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm font-bold text-stone-900"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm font-bold text-stone-950 tabular-nums"
             />
           </div>
 
           <div className="md:col-span-5">
-            <label className="mb-1 block text-xs font-bold text-stone-700">
+            <label
+              htmlFor="cash-observaciones"
+              className="mb-1 block text-xs font-bold text-stone-800"
+            >
               Observaciones de cierre de turno
             </label>
             <input
+              id="cash-observaciones"
               type="text"
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
               placeholder="Rendición moto, diferencias de cambio, comprobantes pendientes..."
-              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-950 placeholder:text-stone-500"
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 md:col-span-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-4">
             <div className="text-xs">
-              <span className="block text-stone-500">Diferencia caja:</span>
+              <span className="block font-medium text-stone-600">Diferencia caja:</span>
               <strong
-                className={`font-mono text-base font-extrabold ${
-                  diferenciaEnVivo === 0 ? "text-emerald-700" : "text-red-600"
+                className={`font-mono text-base font-extrabold tabular-nums ${
+                  diferenciaEnVivo === 0 ? "text-emerald-800" : "text-red-700"
                 }`}
               >
                 {formatARS(diferenciaEnVivo)}
@@ -468,9 +486,9 @@ export function DailyCashClosePanel({
               type="button"
               disabled={saving}
               onClick={handleCloseCash}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-stone-800 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#141210] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <CheckCircle2 className="h-4 w-4 text-amber-400" />
+              <CheckCircle2 className="h-4 w-4 text-amber-400" aria-hidden="true" />
               {saving ? "Cerrando turno..." : "Confirmar Cierre de Turno"}
             </button>
           </div>
@@ -478,37 +496,48 @@ export function DailyCashClosePanel({
       </section>
 
       {/* Listado de Entregados y Control de Transferencias del día */}
-      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex rounded-xl bg-stone-100 p-1 text-xs font-bold">
+          <div
+            role="tablist"
+            aria-label="Listados de control de caja"
+            className="flex flex-wrap rounded-xl bg-stone-100 p-1 text-xs font-bold"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={listaVista === "entregados"}
               onClick={() => setListaVista("entregados")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 transition-colors ${
                 listaVista === "entregados"
-                  ? "bg-stone-900 text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-[#141210] text-white shadow-xs"
+                  : "text-stone-700 hover:text-stone-950"
               }`}
             >
-              <Truck className="h-3.5 w-3.5" />
+              <Truck className="h-3.5 w-3.5" aria-hidden="true" />
               Entregados del Día ({entregadosDelDia.length})
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={listaVista === "transferencias"}
               onClick={() => setListaVista("transferencias")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 transition-colors ${
                 listaVista === "transferencias"
-                  ? "bg-stone-900 text-white shadow-xs"
-                  : "text-stone-600 hover:text-stone-900"
+                  ? "bg-[#141210] text-white shadow-xs"
+                  : "text-stone-700 hover:text-stone-950"
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               Transferencias del Día ({transferenciasDelDia.length})
             </button>
           </div>
 
-          <span className="text-xs text-stone-500">
-            Total digital/MP/débito: <strong className="font-mono">{formatARS(resumen.total_digital)}</strong>
+          <span className="text-xs font-medium text-stone-600">
+            Total digital/MP/débito:{" "}
+            <strong className="font-mono text-stone-950 tabular-nums">
+              {formatARS(resumen.total_digital)}
+            </strong>
           </span>
         </div>
 
@@ -588,27 +617,33 @@ export function DailyCashClosePanel({
                               type="button"
                               disabled={busyOrderId === p.id}
                               onClick={() => handleToggleTransferencia(p)}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                                 verificado
-                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                  : "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                                  : "border-red-700 bg-red-700 text-white hover:bg-red-800"
                               }`}
                             >
                               {verificado ? (
-                                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                                <ShieldCheck
+                                  className="h-3.5 w-3.5 text-emerald-700"
+                                  aria-hidden="true"
+                                />
                               ) : (
-                                <ShieldAlert className="h-3.5 w-3.5 text-red-600" />
+                                <ShieldAlert
+                                  className="h-3.5 w-3.5 text-white"
+                                  aria-hidden="true"
+                                />
                               )}
                               {verificado ? "Verificado" : "Pendiente"}
                             </button>
                             {p.comprobante_nota && (
-                              <span className="max-w-36 truncate text-[10px] text-stone-500">
+                              <span className="max-w-36 truncate text-[11px] text-stone-600">
                                 {p.comprobante_nota}
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="rounded bg-stone-100 px-2 py-0.5 font-bold uppercase text-stone-700">
+                          <span className="whitespace-nowrap rounded bg-stone-100 px-2 py-0.5 font-bold uppercase text-stone-800">
                             {p.metodo_pago}
                           </span>
                         )}

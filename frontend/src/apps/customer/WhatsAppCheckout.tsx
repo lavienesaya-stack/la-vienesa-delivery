@@ -1,11 +1,15 @@
 import { useState } from "react";
 import {
+  AlertCircle,
+  Banknote,
   Bike,
   Check,
   Copy,
+  CreditCard,
   Landmark,
   MessageCircle,
   ShieldCheck,
+  Smartphone,
 } from "lucide-react";
 import type {
   CartItem,
@@ -40,6 +44,51 @@ interface Props {
   onConfirmOrder: () => void;
 }
 
+const PAYMENT_OPTIONS: Array<{
+  id: MetodoPago;
+  title: string;
+  subtitle: string;
+  icon: typeof Landmark;
+}> = [
+  {
+    id: "transferencia",
+    title: "Transferencia",
+    subtitle: "Cuenta única oficial",
+    icon: Landmark,
+  },
+  {
+    id: "efectivo",
+    title: "Efectivo",
+    subtitle: "Pago en puerta / vuelto",
+    icon: Banknote,
+  },
+  {
+    id: "mercadopago",
+    title: "Mercado Pago",
+    subtitle: "Alias / CVU + comprobante",
+    icon: Smartphone,
+  },
+  {
+    id: "debito",
+    title: "Débito",
+    subtitle: "Coordinar posnet / link",
+    icon: CreditCard,
+  },
+];
+
+function formatPaymentLabel(metodoPago: MetodoPago, alias: string): string {
+  switch (metodoPago) {
+    case "transferencia":
+      return `Transferencia a ${alias}`;
+    case "mercadopago":
+      return `Mercado Pago (Alias ${alias})`;
+    case "debito":
+      return "Tarjeta de Débito";
+    case "efectivo":
+      return "Efectivo al recibir";
+  }
+}
+
 function CopyableField({
   label,
   value,
@@ -62,24 +111,29 @@ function CopyableField({
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2">
       <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
           {label}
         </p>
-        <p className="truncate font-mono text-xs font-semibold text-stone-900">
+        <p className="truncate font-mono text-xs font-bold text-stone-950">
           {value}
         </p>
       </div>
       <button
         type="button"
         onClick={handleCopy}
-        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition active:scale-95 ${
+        aria-label={`Copiar ${label}`}
+        className={`inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors active:scale-95 ${
           copied
-            ? "bg-emerald-600 text-white"
-            : "bg-stone-100 text-stone-800 hover:bg-amber-100 hover:text-amber-950"
+            ? "bg-emerald-700 text-white"
+            : "border border-stone-200 bg-stone-100 text-stone-900 hover:bg-amber-100 hover:text-amber-950"
         }`}
       >
-        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        {copied ? "Copiado" : "Copiar"}
+        {copied ? (
+          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        <span>{copied ? "Copiado" : "Copiar"}</span>
       </button>
     </div>
   );
@@ -99,6 +153,8 @@ function buildUnifiedWhatsAppMessage(params: {
   configPago: ConfigPago;
   observaciones: string;
   metodoPago: MetodoPago;
+  pagaConNum: number;
+  vuelto: number;
 }): string {
   const {
     pedido,
@@ -114,6 +170,8 @@ function buildUnifiedWhatsAppMessage(params: {
     configPago,
     observaciones,
     metodoPago,
+    pagaConNum,
+    vuelto,
   } = params;
 
   const grouped = cartItems.reduce<
@@ -158,20 +216,17 @@ function buildUnifiedWhatsAppMessage(params: {
   lines.push(`Subtotal: ${formatARS(subtotal)}`);
   lines.push(`Envío: ${formatARS(costoEnvio)}`);
   lines.push(`*TOTAL: ${formatARS(total)}*`);
-  lines.push(
-    `Medio de pago: ${
-      metodoPago === "transferencia"
-        ? `Transferencia a ${configPago.alias}`
-        : metodoPago.toUpperCase()
-    }`
-  );
+  lines.push(`Medio de pago: ${formatPaymentLabel(metodoPago, configPago.alias)}`);
+  if (metodoPago === "efectivo" && pagaConNum >= total && pagaConNum > 0) {
+    lines.push(`Paga con: ${formatARS(pagaConNum)} | Vuelto: ${formatARS(vuelto)}`);
+  }
   if (observaciones.trim()) {
     lines.push(`Obs: ${observaciones.trim()}`);
   }
-  if (metodoPago === "transferencia") {
+  if (metodoPago === "transferencia" || metodoPago === "mercadopago") {
     lines.push(``);
     lines.push(
-      `📎 *Adjunto comprobante de transferencia antes de la salida de la moto.*`
+      `*COMPROBANTE:* Adjunto comprobante de pago antes de la salida de la moto.`
     );
   }
 
@@ -203,6 +258,10 @@ export function WhatsAppCheckout({
   const total = subtotal + costoEnvio;
   const pagaConNum = Number(pagaCon) || 0;
   const vuelto = metodoPago === "efectivo" && pagaConNum >= total ? pagaConNum - total : 0;
+  const pagaConInsuficiente =
+    metodoPago === "efectivo" && pagaCon.trim() !== "" && pagaConNum > 0 && pagaConNum < total;
+  const requiresReceipt =
+    metodoPago === "transferencia" || metodoPago === "mercadopago";
 
   const waPhone = (configPago.whatsapp_centro_operaciones || "5492344400000").replace(
     /\D/g,
@@ -222,124 +281,143 @@ export function WhatsAppCheckout({
     configPago,
     observaciones,
     metodoPago,
+    pagaConNum,
+    vuelto,
   });
   const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`;
 
   return (
-    <section className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
-          <Landmark className="h-4 w-4" />
+    <section className="rounded-3xl border border-stone-200/90 bg-white p-4 shadow-sm">
+      <div className="mb-3.5 flex items-center gap-2.5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-900">
+          <Landmark className="h-4 w-4" aria-hidden="true" />
         </div>
-        <div>
+        <div className="min-w-0">
           <h2 className="font-display text-base font-bold text-stone-900">
-            Checkout y Transferencia Única
+            3. Pago y Envío por WhatsApp
           </h2>
-          <p className="text-[11px] text-stone-500">
-            Cuenta única La Vienesa • Validación previa a salida de moto
+          <p className="text-xs text-stone-600">
+            Cuenta única La Vienesa · Validación previa a salida de moto
           </p>
         </div>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {/* Datos del cliente */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label
+              htmlFor="checkout-nombre"
+              className="mb-1 block text-xs font-bold text-stone-800"
+            >
               Tu nombre y apellido
             </label>
             <input
+              id="checkout-nombre"
               type="text"
+              autoComplete="name"
               value={clienteNombre}
               onChange={(e) => onClienteNombreChange(e.target.value)}
               placeholder="Ej: Sofía Gómez"
-              className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2.5 text-sm focus:border-amber-600 focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2.5 text-sm text-stone-900 placeholder:text-stone-500 transition-colors focus:border-amber-700 focus:bg-white"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label
+              htmlFor="checkout-whatsapp"
+              className="mb-1 block text-xs font-bold text-stone-800"
+            >
               Tu WhatsApp
             </label>
             <input
+              id="checkout-whatsapp"
               type="tel"
+              autoComplete="tel"
               value={clienteWhatsapp}
               onChange={(e) => onClienteWhatsappChange(e.target.value)}
               placeholder="Ej: 2344 555111"
-              className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2.5 text-sm focus:border-amber-600 focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2.5 text-sm text-stone-900 placeholder:text-stone-500 transition-colors focus:border-amber-700 focus:bg-white"
             />
           </div>
         </div>
 
-        {/* Selector de medio de pago (Transferencia destacada por defecto) */}
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-stone-700">
+        {/* Selector de medio de pago (4 opciones: Transferencia, Efectivo, Mercado Pago, Débito) */}
+        <fieldset>
+          <legend className="mb-1.5 block text-xs font-bold text-stone-800">
             Medio de pago
-          </label>
+          </legend>
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => onMetodoPagoChange("transferencia")}
-              className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                metodoPago === "transferencia"
-                  ? "border-stone-900 bg-stone-900 text-white"
-                  : "border-stone-200 bg-stone-50 text-stone-700"
-              }`}
-            >
-              <span className="block text-xs font-bold">Transferencia Bancaria</span>
-              <span className="block text-[10px] opacity-80">
-                Cuenta única La Vienesa
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onMetodoPagoChange("efectivo")}
-              className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                metodoPago === "efectivo"
-                  ? "border-stone-900 bg-stone-900 text-white"
-                  : "border-stone-200 bg-stone-50 text-stone-700"
-              }`}
-            >
-              <span className="block text-xs font-bold">Efectivo al recibir</span>
-              <span className="block text-[10px] opacity-80">
-                Pago en puerta a la moto
-              </span>
-            </button>
+            {PAYMENT_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const selected = metodoPago === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onMetodoPagoChange(opt.id)}
+                  className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                    selected
+                      ? "border-stone-950 bg-[#171412] text-white shadow-sm"
+                      : "border-stone-300 bg-stone-50/80 text-stone-800 hover:border-stone-400 hover:bg-white"
+                  }`}
+                >
+                  <Icon
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      selected ? "text-amber-400" : "text-stone-700"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-extrabold">
+                      {opt.title}
+                    </span>
+                    <span
+                      className={`block truncate text-[11px] ${
+                        selected ? "text-stone-300" : "text-stone-600"
+                      }`}
+                    >
+                      {opt.subtitle}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        </div>
+        </fieldset>
 
-        {/* Datos bancarios copiables de /pedidos/config-pago */}
-        {metodoPago === "transferencia" && (
-          <div className="space-y-2 rounded-2xl border border-amber-200 bg-[#FAF7F2] p-3.5">
-            <div className="flex items-start justify-between gap-2">
+        {/* Datos bancarios copiables para Transferencia o Mercado Pago */}
+        {requiresReceipt && (
+          <div className="space-y-2.5 rounded-2xl border border-amber-300/90 bg-[#FAF6F0] p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/70 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
-                  <ShieldCheck className="h-3 w-3" />
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-950">
+                  <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
                   Cuenta Única Oficial
                 </span>
-                <p className="mt-1 text-xs font-bold text-stone-900">
+                <p className="mt-1.5 text-xs font-extrabold text-stone-950">
                   Titular: {configPago.titular}
                 </p>
                 {(configPago.banco || configPago.cuit) && (
-                  <p className="text-[11px] text-stone-500">
+                  <p className="text-xs text-stone-600">
                     {[configPago.banco, configPago.cuit ? `CUIT ${configPago.cuit}` : ""]
                       .filter(Boolean)
-                      .join(" • ")}
+                      .join(" · ")}
                   </p>
                 )}
               </div>
               {configPago.es_respaldo_local && (
-                <span className="rounded-md bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
+                <span className="rounded-md bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
                   Config local
                 </span>
               )}
             </div>
 
             <CopyableField label="Alias (copiable)" value={configPago.alias} />
-            <CopyableField label="CBU (copiable)" value={configPago.cbu} />
+            <CopyableField label="CBU / CVU (copiable)" value={configPago.cbu} />
 
-            <div className="flex items-start gap-2 rounded-xl bg-amber-100/70 px-3 py-2 text-[11px] font-medium text-amber-950">
-              <Bike className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-100/80 px-3 py-2.5 text-xs font-semibold leading-snug text-amber-950">
+              <Bike className="mt-0.5 h-4 w-4 shrink-0 text-amber-900" aria-hidden="true" />
               <span>
                 {configPago.instrucciones ||
                   "Transferí el total y enviá el comprobante al Centro de Operaciones por WhatsApp antes de la salida de la moto."}
@@ -348,40 +426,84 @@ export function WhatsAppCheckout({
           </div>
         )}
 
+        {/* Cálculo de vuelto para Efectivo */}
         {metodoPago === "efectivo" && (
-          <div className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-3">
-            <input
-              type="number"
-              value={pagaCon}
-              onChange={(e) => onPagaConChange(e.target.value)}
-              placeholder="¿Con cuánto pagás?"
-              className="w-1/2 rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
-            />
-            <div className="text-xs font-medium text-stone-600">
-              Vuelto estimado:{" "}
-              <strong className="font-mono text-stone-900">{formatARS(vuelto)}</strong>
+          <div className="space-y-2 rounded-2xl border border-stone-200 bg-stone-50 p-3.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex-1">
+                <label
+                  htmlFor="checkout-paga-con"
+                  className="mb-1 block text-xs font-bold text-stone-800"
+                >
+                  ¿Con cuánto pagás? ($ ARS)
+                </label>
+                <input
+                  id="checkout-paga-con"
+                  type="number"
+                  min={0}
+                  step={100}
+                  value={pagaCon}
+                  onChange={(e) => onPagaConChange(e.target.value)}
+                  placeholder={`Ej: ${Math.ceil(total / 1000) * 1000}`}
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm font-bold text-stone-950 placeholder:font-sans placeholder:font-normal placeholder:text-stone-500"
+                />
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 sm:text-right">
+                <span className="block text-[11px] text-stone-600">Vuelto estimado</span>
+                <strong className="font-mono text-base font-extrabold text-stone-950 tabular-nums">
+                  {formatARS(vuelto)}
+                </strong>
+              </div>
             </div>
+            {pagaConInsuficiente && (
+              <p
+                role="alert"
+                className="flex items-center gap-1.5 text-xs font-semibold text-red-800"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                El monto ingresado es menor al total del pedido ({formatARS(total)}).
+              </p>
+            )}
           </div>
         )}
 
-        <textarea
-          value={observaciones}
-          onChange={(e) => onObservacionesChange(e.target.value)}
-          rows={2}
-          placeholder="Observaciones (ej: sin cebolla, timbre roto, etc.)"
-          className="w-full rounded-xl border border-stone-300 bg-stone-50/50 px-3 py-2 text-sm focus:border-amber-600 focus:bg-white focus:outline-none"
-        />
+        {/* Aviso informativo para Tarjeta de Débito */}
+        {metodoPago === "debito" && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-stone-200 bg-stone-50 p-3.5 text-xs font-medium text-stone-800">
+            <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-stone-700" aria-hidden="true" />
+            <span>
+              Al confirmar, coordinamos el cobro con <strong>posnet en puerta o link de pago</strong> directamente por WhatsApp con el Centro de Operaciones.
+            </span>
+          </div>
+        )}
+
+        <div>
+          <label
+            htmlFor="checkout-observaciones"
+            className="mb-1 block text-xs font-bold text-stone-800"
+          >
+            Observaciones del pedido (opcional)
+          </label>
+          <textarea
+            id="checkout-observaciones"
+            value={observaciones}
+            onChange={(e) => onObservacionesChange(e.target.value)}
+            rows={2}
+            placeholder="Ej: sin cebolla, timbre roto, avisar al llegar"
+            className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3 py-2 text-sm text-stone-900 placeholder:text-stone-500 transition-colors focus:border-amber-700 focus:bg-white"
+          />
+        </div>
 
         {/* Resumen económico: Subtotal, Envío y Total */}
-        <div className="rounded-2xl bg-stone-900 p-4 text-white">
+        <div className="lv-dark-surface rounded-2xl bg-[#171412] p-4 text-white">
           <div className="space-y-1.5 text-xs text-stone-300">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>Subtotal productos</span>
-              <span className="font-mono font-semibold text-white">
+              <span className="font-mono font-bold text-white tabular-nums">
                 {formatARS(subtotal)}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>
                 Envío (
                 {geoResult?.es_dentro_perimetro === false
@@ -389,17 +511,17 @@ export function WhatsAppCheckout({
                   : "Tarifa estándar"}
                 )
               </span>
-              <span className="font-mono font-semibold text-white">
+              <span className="font-mono font-bold text-white tabular-nums">
                 {formatARS(costoEnvio)}
               </span>
             </div>
           </div>
 
-          <div className="mt-3 flex items-baseline justify-between border-t border-stone-700 pt-3">
-            <span className="text-sm font-bold text-amber-300">
-              {metodoPago === "transferencia" ? "Total a transferir" : "Total del pedido"}
+          <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-stone-700/80 pt-3">
+            <span className="text-sm font-extrabold text-amber-300">
+              {requiresReceipt ? "Total a transferir" : "Total del pedido"}
             </span>
-            <span className="font-mono text-2xl font-extrabold text-white">
+            <span className="font-mono text-2xl font-extrabold text-white tabular-nums">
               {formatARS(total)}
             </span>
           </div>
@@ -410,7 +532,7 @@ export function WhatsAppCheckout({
           type="button"
           onClick={onConfirmOrder}
           disabled={submitting || subtotal <= 0}
-          className="w-full rounded-2xl bg-amber-500 py-3.5 text-sm font-extrabold text-stone-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.99] disabled:opacity-45"
+          className="w-full cursor-pointer rounded-2xl bg-amber-400 px-4 py-3.5 text-sm font-extrabold text-stone-950 shadow-sm transition-colors hover:bg-amber-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
         >
           {submitting
             ? "Registrando pedido en Operaciones..."
@@ -421,32 +543,51 @@ export function WhatsAppCheckout({
 
         {/* Confirmación + Botón directo a WhatsApp del Centro de Operaciones */}
         {pedidoConfirmado ? (
-          <div className="animate-slide-up space-y-2.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-extrabold uppercase tracking-wide text-emerald-900">
+          <div
+            role="status"
+            className="animate-slide-up space-y-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-emerald-950">
                 Pedido #{pedidoConfirmado.numero_pedido} registrado
               </p>
-              <span className="inline-flex items-center justify-center rounded-full bg-emerald-200 px-3 py-1 text-center text-[10px] font-bold leading-none text-emerald-900">
-                Listo para comprobante
+              <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-emerald-200 px-3 py-1 text-center text-[11px] font-extrabold leading-none text-emerald-950">
+                {requiresReceipt ? "Listo para comprobante" : "Listo para coordinar"}
               </span>
             </div>
 
-            <p className="text-xs text-emerald-900">
-              Enviá ahora tu comprobante al{" "}
-              <strong>
-                {configPago.nombre_centro_operaciones || "Centro de Operaciones"}
-              </strong>{" "}
-              para habilitar la salida de la moto.
+            <p className="text-xs font-medium leading-relaxed text-emerald-950">
+              {requiresReceipt ? (
+                <>
+                  Enviá ahora tu comprobante al{" "}
+                  <strong>
+                    {configPago.nombre_centro_operaciones || "Centro de Operaciones"}
+                  </strong>{" "}
+                  para habilitar la salida de la moto.
+                </>
+              ) : (
+                <>
+                  Enviá tu pedido por WhatsApp al{" "}
+                  <strong>
+                    {configPago.nombre_centro_operaciones || "Centro de Operaciones"}
+                  </strong>{" "}
+                  para confirmar la salida de la moto.
+                </>
+              )}
             </p>
 
             <a
               href={waUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-4 text-sm font-extrabold text-white shadow transition hover:bg-emerald-700 active:scale-[0.99]"
+              className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-emerald-800 active:scale-[0.99]"
             >
-              <MessageCircle className="h-6 w-6 shrink-0" />
-              <span>Enviar comprobante por WhatsApp</span>
+              <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>
+                {requiresReceipt
+                  ? "Enviar comprobante por WhatsApp"
+                  : "Enviar pedido por WhatsApp"}
+              </span>
             </a>
           </div>
         ) : (
@@ -454,12 +595,17 @@ export function WhatsAppCheckout({
             href={waUrl}
             target="_blank"
             rel="noreferrer"
-            className={`flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-600 bg-emerald-50 py-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 ${
-              subtotal <= 0 ? "pointer-events-none opacity-40" : ""
+            aria-disabled={subtotal <= 0}
+            className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-700 bg-emerald-50 px-4 py-2.5 text-center text-xs font-extrabold text-emerald-900 transition-colors hover:bg-emerald-100 ${
+              subtotal <= 0 ? "pointer-events-none opacity-45" : "cursor-pointer"
             }`}
           >
-            <MessageCircle className="h-4 w-4" />
-            WhatsApp directo Centro de Operaciones (enviar comprobante)
+            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {requiresReceipt
+                ? "WhatsApp Centro de Operaciones (enviar comprobante)"
+                : "WhatsApp directo Centro de Operaciones"}
+            </span>
           </a>
         )}
       </div>

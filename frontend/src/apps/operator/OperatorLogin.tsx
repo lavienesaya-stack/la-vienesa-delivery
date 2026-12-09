@@ -101,18 +101,18 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
   const activeError = errorMsg || authNotice || null;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-stone-100 px-4 py-10">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-xl">
-        {/* Cabecera oscura estilo PC Windows */}
-        <div className="bg-stone-950 px-7 py-6 text-white">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F3F1ED] px-4 py-10">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-stone-300/80 bg-white shadow-xl">
+        {/* Cabecera oscura de escritorio PC Windows */}
+        <div className="lv-dark-surface bg-[#141210] px-7 py-6 text-white">
           <div className="flex items-center justify-between gap-3">
             <img
               src="/logo-lavienesa.png"
               alt="La Vienesa YA!"
-              className="h-9 w-auto object-contain"
+              className="h-10 w-auto object-contain"
             />
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-800 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-              <Monitor className="h-3.5 w-3.5" />
+            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-700 bg-stone-900 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
               PC Windows
             </span>
           </div>
@@ -120,8 +120,8 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
           <h1 className="mt-4 text-xl font-extrabold tracking-tight text-white">
             Centro de Operaciones
           </h1>
-          <p className="mt-1 text-xs text-stone-400">
-            Saladillo • Acceso exclusivo para operadores autorizados (Shop Shell,
+          <p className="mt-1 text-xs leading-relaxed text-stone-300">
+            Saladillo · Acceso exclusivo para operadores autorizados (Shop Shell,
             Panadería y Restobar)
           </p>
         </div>
@@ -129,8 +129,14 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="space-y-4 px-7 py-6">
           {!isSupabaseConfigured && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950"
+            >
+              <ShieldAlert
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-800"
+                aria-hidden="true"
+              />
               <div>
                 <p className="font-bold">Configuración de entorno incompleta</p>
                 <p className="mt-0.5 text-amber-900">{supabaseConfigError}</p>
@@ -141,9 +147,12 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
           {activeError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-900"
+              className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-900"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+                aria-hidden="true"
+              />
               <span>{activeError}</span>
             </div>
           )}
@@ -151,12 +160,15 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
           <div>
             <label
               htmlFor="operator-email"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-700"
+              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-800"
             >
               Email de operador
             </label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500"
+                aria-hidden="true"
+              />
               <input
                 id="operator-email"
                 type="email"
@@ -166,7 +178,7 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="operador@lavienesaya.com.ar"
                 disabled={loading}
-                className="w-full rounded-xl border border-stone-300 bg-stone-50 py-2.5 pl-10 pr-3.5 text-sm font-medium text-stone-900 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 disabled:opacity-60"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50 py-2.5 pl-10 pr-3.5 text-sm font-medium text-stone-950 placeholder:text-stone-500 transition-colors focus:border-amber-700 focus:bg-white disabled:cursor-not-allowed disabled:opacity-60"
               />
             </div>
           </div>
@@ -174,12 +186,15 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
           <div>
             <label
               htmlFor="operator-password"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-700"
+              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-stone-800"
             >
               Contraseña
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <Lock
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500"
+                aria-hidden="true"
+              />
               <input
                 id="operator-password"
                 type={showPassword ? "text" : "password"}
@@ -187,9 +202,9 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="Ingresá tu contraseña"
                 disabled={loading}
-                className="w-full rounded-xl border border-stone-300 bg-stone-50 py-2.5 pl-10 pr-10 text-sm font-medium text-stone-900 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 disabled:opacity-60"
+                className="w-full rounded-xl border border-stone-300 bg-stone-50 py-2.5 pl-10 pr-11 text-sm font-medium text-stone-950 placeholder:text-stone-500 transition-colors focus:border-amber-700 focus:bg-white disabled:cursor-not-allowed disabled:opacity-60"
               />
               <button
                 type="button"
@@ -197,12 +212,12 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
                 aria-label={
                   showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
                 }
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-stone-400 hover:bg-stone-200/70 hover:text-stone-700"
+                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-stone-600 transition-colors hover:bg-stone-200/80 hover:text-stone-950"
               >
                 {showPassword ? (
-                  <EyeOff className="h-4 w-4" />
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <Eye className="h-4 w-4" />
+                  <Eye className="h-4 w-4" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -211,11 +226,11 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
           <button
             type="submit"
             disabled={loading || !isSupabaseConfigured}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-950 px-4 py-3 text-sm font-extrabold text-amber-400 shadow-sm transition hover:bg-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#141210] px-4 py-3 text-sm font-extrabold text-amber-300 shadow-sm transition-colors hover:bg-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 Verificando credenciales...
               </>
             ) : (
@@ -226,9 +241,9 @@ export function OperatorLogin({ authNotice }: OperatorLoginProps) {
           <div className="border-t border-stone-200 pt-4 text-center">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 transition hover:text-stone-900"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 transition-colors hover:text-stone-950"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Volver a la tienda para clientes
             </Link>
           </div>

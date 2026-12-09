@@ -58,35 +58,49 @@ export const UNIDAD_ORDEN: UnidadNegocioCodigo[] = [
 
 export const ESTADO_PEDIDO_META: Record<
   EstadoPedido,
-  { label: string; pillClass: string }
+  { label: string; pillClass: string; dotClass: string; cardAccentClass: string }
 > = {
   pendiente: {
     label: "Pendiente",
-    pillClass: "bg-amber-100 text-amber-950 border-amber-300",
+    pillClass: "bg-amber-50 text-amber-950 border-amber-300",
+    dotClass: "bg-amber-600",
+    cardAccentClass: "border-l-amber-500",
   },
   confirmado: {
     label: "Confirmado",
-    pillClass: "bg-sky-100 text-sky-900 border-sky-300",
+    pillClass: "bg-sky-50 text-sky-950 border-sky-300",
+    dotClass: "bg-sky-600",
+    cardAccentClass: "border-l-sky-600",
   },
   en_preparacion: {
     label: "En Preparación",
-    pillClass: "bg-indigo-100 text-indigo-900 border-indigo-300",
+    pillClass: "bg-indigo-50 text-indigo-950 border-indigo-300",
+    dotClass: "bg-indigo-600",
+    cardAccentClass: "border-l-indigo-600",
   },
   ajuste_stock: {
     label: "Ajuste Stock",
-    pillClass: "bg-orange-100 text-orange-950 border-orange-300",
+    pillClass: "bg-orange-50 text-orange-950 border-orange-300",
+    dotClass: "bg-orange-600",
+    cardAccentClass: "border-l-orange-600",
   },
   en_ruta: {
     label: "En Ruta",
-    pillClass: "bg-purple-100 text-purple-900 border-purple-300",
+    pillClass: "bg-violet-50 text-violet-950 border-violet-300",
+    dotClass: "bg-violet-600",
+    cardAccentClass: "border-l-violet-600",
   },
   entregado: {
     label: "Entregado",
-    pillClass: "bg-emerald-100 text-emerald-900 border-emerald-300",
+    pillClass: "bg-emerald-50 text-emerald-950 border-emerald-300",
+    dotClass: "bg-emerald-700",
+    cardAccentClass: "border-l-emerald-700",
   },
   cancelado: {
     label: "Cancelado",
-    pillClass: "bg-red-100 text-red-900 border-red-300",
+    pillClass: "bg-rose-50 text-rose-950 border-rose-300",
+    dotClass: "bg-rose-700",
+    cardAccentClass: "border-l-rose-600",
   },
 };
 

@@ -70,8 +70,8 @@ const OperatorsAdminPanel = lazy(() =>
 function OperatorModuleFallback() {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-stone-200 bg-white px-6 py-14 shadow-sm">
-      <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
-      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+      <Loader2 className="h-6 w-6 animate-spin text-amber-600" aria-hidden="true" />
+      <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
         Cargando módulo operativo...
       </p>
     </div>
@@ -97,28 +97,72 @@ const REALTIME_STATUS_META: Record<
   live: {
     label: "En vivo",
     title: "Conectado a Supabase Realtime (respaldo automático cada 45s)",
-    badgeClass: "border-emerald-500/40 bg-emerald-950/50 text-emerald-300",
-    dotClass: "bg-emerald-400 animate-pulse",
+    badgeClass: "border-emerald-500/50 bg-emerald-950/70 text-emerald-200",
+    dotClass: "bg-emerald-400 motion-safe:animate-pulse",
   },
   connecting: {
     label: "Conectando...",
     title: "Estableciendo conexión Realtime con Supabase (polling activo cada 10s)",
-    badgeClass: "border-stone-700 bg-stone-900 text-stone-300",
-    dotClass: "bg-amber-400 animate-pulse",
+    badgeClass: "border-stone-700 bg-stone-900 text-stone-200",
+    dotClass: "bg-amber-400 motion-safe:animate-pulse",
   },
   fallback: {
     label: "Respaldo (10s)",
     title: "Realtime no disponible; actualizando automáticamente cada 10s",
-    badgeClass: "border-amber-500/40 bg-amber-950/40 text-amber-300",
+    badgeClass: "border-amber-500/50 bg-amber-950/60 text-amber-200",
     dotClass: "bg-amber-400",
   },
   paused: {
     label: "Pausado",
     title: "Actualización automática pausada (usá el botón Actualizar para refrescar)",
-    badgeClass: "border-stone-800 bg-stone-900 text-stone-500",
-    dotClass: "bg-stone-600",
+    badgeClass: "border-stone-700 bg-stone-900 text-stone-300",
+    dotClass: "bg-stone-500",
   },
 };
+
+const NAV_TABS: Array<{
+  id: Tab;
+  label: string;
+  shortLabel: string;
+  shortcut: string;
+  icon: typeof ClipboardList;
+}> = [
+  {
+    id: "pedidos",
+    label: "Bandeja de Pedidos",
+    shortLabel: "Pedidos",
+    shortcut: "Alt+1",
+    icon: ClipboardList,
+  },
+  {
+    id: "moto",
+    label: "Comanda Moto",
+    shortLabel: "Moto",
+    shortcut: "Alt+2",
+    icon: Bike,
+  },
+  {
+    id: "caja",
+    label: "Control de Caja",
+    shortLabel: "Caja",
+    shortcut: "Alt+3",
+    icon: Calculator,
+  },
+  {
+    id: "config",
+    label: "Config. y Catálogo",
+    shortLabel: "Config.",
+    shortcut: "Alt+4",
+    icon: Settings,
+  },
+  {
+    id: "operadores",
+    label: "Operadores",
+    shortLabel: "Operadores",
+    shortcut: "Alt+5",
+    icon: Users,
+  },
+];
 
 function playNewOrderChime(): void {
   if (typeof window === "undefined") return;
@@ -245,7 +289,6 @@ export function OperatorDashboard({
       setLoadError(null);
       try {
         const data = await api.listarPedidos(selectedLocalId);
-        // Descartar respuesta obsoleta si cambió el filtro local o hubo una consulta más nueva
         if (currentSeq !== requestSeqRef.current) return;
 
         setPedidos(data);
@@ -428,197 +471,224 @@ export function OperatorDashboard({
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5 px-5 py-5 print:max-w-none print:p-0">
-      {/* Cabecera Operativa PC Windows (oculta al imprimir) */}
-      <header className="rounded-2xl bg-stone-950 p-5 text-white shadow-lg print:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo-lavienesa.png"
-              alt="La Vienesa YA!"
-              className="h-10 w-auto object-contain"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-extrabold tracking-tight">
-                  Centro de Operaciones
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-stone-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  <Monitor className="h-3 w-3" />
-                  PC Windows
-                </span>
-              </div>
-              <p className="text-xs text-stone-400">
-                Saladillo • Coordinación Shop Shell, Panadería y Restobar • Atajos Alt+1 / Alt+2 / Alt+3 / Alt+4 / Alt+5
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span
-              title={REALTIME_STATUS_META[realtimeStatus].title}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-bold transition ${REALTIME_STATUS_META[realtimeStatus].badgeClass}`}
-            >
-              {realtimeStatus === "live" ? (
-                <Radio className="h-3.5 w-3.5 shrink-0" />
-              ) : realtimeStatus === "fallback" ? (
-                <WifiOff className="h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <span
-                  className={`h-2 w-2 rounded-full ${REALTIME_STATUS_META[realtimeStatus].dotClass}`}
-                />
-              )}
-              <span>{REALTIME_STATUS_META[realtimeStatus].label}</span>
-            </span>
-
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-stone-800 bg-stone-900 px-3 py-2 text-xs font-semibold text-stone-300">
-              <input
-                type="checkbox"
-                checked={autoRefresh}
-                onChange={(e) => setAutoRefresh(e.target.checked)}
-                className="accent-amber-500"
+    <div className="min-h-screen bg-[#F3F1ED] print:min-h-0 print:bg-white">
+      <div className="mx-auto max-w-[1440px] space-y-4 px-3 py-4 sm:px-5 print:max-w-none print:p-0">
+        {/* Cabecera Operativa PC Windows (oculta al imprimir) */}
+        <header className="lv-dark-surface rounded-2xl border border-stone-800 bg-[#141210] p-4 text-white shadow-lg sm:p-5 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <img
+                src="/logo-lavienesa.png"
+                alt="La Vienesa YA!"
+                className="h-9 w-auto shrink-0 object-contain sm:h-10"
               />
-              Auto-actualizar
-            </label>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-base font-extrabold tracking-tight text-white sm:text-lg">
+                    Centro de Operaciones
+                  </h1>
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-stone-700 bg-stone-900 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    <Monitor className="h-3 w-3" aria-hidden="true" />
+                    PC Windows
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-stone-300">
+                  Saladillo · Shop Shell, Panadería y Restobar · Atajos Alt+1 a Alt+5
+                </p>
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                const next = !soundEnabled;
-                setSoundEnabled(next);
-                if (next) playNewOrderChime();
-              }}
-              title={
-                soundEnabled
-                  ? "Sonido activado para nuevos pedidos (clic para silenciar)"
-                  : "Sonido silenciado (clic para activar y probar)"
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                soundEnabled
-                  ? "border-amber-500/40 bg-stone-900 text-amber-300 hover:bg-stone-800"
-                  : "border-stone-800 bg-stone-900 text-stone-500 hover:text-stone-300"
-              }`}
-            >
-              {soundEnabled ? (
-                <Volume2 className="h-3.5 w-3.5" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5" />
-              )}
-              {soundEnabled ? "Sonido ON" : "Sonido OFF"}
-            </button>
-
-            <select
-              value={selectedLocalId}
-              onChange={(e) => setSelectedLocalId(e.target.value)}
-              aria-label="Filtrar por unidad de negocio"
-              className="rounded-xl border border-stone-700 bg-stone-900 px-3 py-2 text-xs font-bold text-white focus:border-amber-500 focus:outline-none"
-            >
-              <option value="ALL">Todos los locales (Centro de Operaciones)</option>
-              {locales.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.nombre}
-                </option>
-              ))}
-            </select>
-
-            <div className="flex items-center gap-2 rounded-xl border border-stone-800 bg-stone-900 px-3 py-1.5">
-              <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                title={userEmail || "Operador autenticado"}
-                className="max-w-[200px] truncate text-xs font-semibold text-stone-200"
+                role="status"
+                title={REALTIME_STATUS_META[realtimeStatus].title}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${REALTIME_STATUS_META[realtimeStatus].badgeClass}`}
               >
-                {userEmail || "Operador"}
+                {realtimeStatus === "live" ? (
+                  <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : realtimeStatus === "fallback" ? (
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${REALTIME_STATUS_META[realtimeStatus].dotClass}`}
+                  />
+                )}
+                <span>{REALTIME_STATUS_META[realtimeStatus].label}</span>
               </span>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-stone-700/90 bg-stone-900 px-3 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-stone-600">
+                <input
+                  type="checkbox"
+                  checked={autoRefresh}
+                  onChange={(e) => setAutoRefresh(e.target.checked)}
+                  className="h-3.5 w-3.5 cursor-pointer accent-amber-400"
+                />
+                Auto-actualizar
+              </label>
+
               <button
                 type="button"
-                onClick={handleSignOut}
-                disabled={signingOut}
-                className="ml-1 inline-flex items-center gap-1 rounded-lg bg-stone-800 px-2.5 py-1 text-[11px] font-bold text-stone-200 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                aria-pressed={soundEnabled}
+                onClick={() => {
+                  const next = !soundEnabled;
+                  setSoundEnabled(next);
+                  if (next) playNewOrderChime();
+                }}
+                title={
+                  soundEnabled
+                    ? "Sonido activado para nuevos pedidos (clic para silenciar)"
+                    : "Sonido silenciado (clic para activar y probar)"
+                }
+                className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                  soundEnabled
+                    ? "border-amber-400/50 bg-stone-900 text-amber-300 hover:bg-stone-800"
+                    : "border-stone-700 bg-stone-900 text-stone-300 hover:bg-stone-800 hover:text-white"
+                }`}
               >
-                <LogOut className="h-3 w-3" />
-                {signingOut ? "Saliendo..." : "Cerrar sesión"}
+                {soundEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                {soundEnabled ? "Sonido ON" : "Sonido OFF"}
               </button>
+
+              <select
+                value={selectedLocalId}
+                onChange={(e) => setSelectedLocalId(e.target.value)}
+                aria-label="Filtrar por unidad de negocio"
+                className="cursor-pointer rounded-xl border border-stone-700 bg-stone-900 px-3 py-2 text-xs font-bold text-white transition-colors hover:border-stone-500 focus:border-amber-400"
+              >
+                <option value="ALL">Todos los locales (Global)</option>
+                {locales.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.nombre}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-2 rounded-xl border border-stone-700/90 bg-stone-900 px-3 py-1.5">
+                <UserCheck
+                  className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span
+                  title={userEmail || "Operador autenticado"}
+                  className="max-w-[160px] truncate text-xs font-semibold text-stone-200"
+                >
+                  {userEmail || "Operador"}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  className="ml-0.5 inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg bg-stone-800 px-2.5 py-1 text-[11px] font-bold text-stone-100 transition-colors hover:bg-red-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <LogOut className="h-3 w-3" aria-hidden="true" />
+                  {signingOut ? "Saliendo..." : "Salir"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Métricas rápidas del turno + Navegación de 4 módulos */}
-        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-12">
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:col-span-5">
+          {/* Métricas rápidas del turno */}
+          <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
             <button
               type="button"
               onClick={() => {
                 setTab("pedidos");
                 setNewOrderAlert(null);
               }}
-              className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+              className={`cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                 newOrderAlert
-                  ? "animate-pulse border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/70"
-                  : "border-stone-800 bg-stone-900/90 hover:border-stone-700"
+                  ? "motion-safe:animate-pulse border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/70"
+                  : "border-stone-800 bg-stone-900/90 hover:border-stone-600"
               }`}
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-semibold text-stone-300">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-stone-300">
                   Pedidos activos
                 </span>
                 {newOrderAlert ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-stone-950">
-                    <BellRing className="h-2.5 w-2.5" />
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black uppercase text-stone-950">
+                    <BellRing className="h-3 w-3" aria-hidden="true" />
                     +{newOrderAlert.count} NUEVO
                   </span>
                 ) : (
-                  <ClipboardList className="h-3.5 w-3.5 text-amber-400" />
+                  <ClipboardList
+                    className="h-4 w-4 shrink-0 text-amber-400"
+                    aria-hidden="true"
+                  />
                 )}
               </div>
-              <p className="mt-1 font-mono text-2xl font-black text-white">
+              <p className="mt-1 font-mono text-2xl font-black text-white tabular-nums">
                 {metricasTurno.activos}
               </p>
-              {newOrderAlert && (
-                <p className="mt-0.5 truncate text-[10px] font-bold text-amber-300">
-                  Pedido #{newOrderAlert.numbers.join(", #")} • Clic para ver
+              {newOrderAlert ? (
+                <p className="mt-0.5 truncate text-[11px] font-bold text-amber-300">
+                  Pedido #{newOrderAlert.numbers.join(", #")} · Clic para ver
+                </p>
+              ) : (
+                <p className="mt-0.5 truncate text-[11px] text-stone-300">
+                  En curso durante el turno
                 </p>
               )}
             </button>
 
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 ${
+            <button
+              type="button"
+              onClick={() => setTab("pedidos")}
+              className={`cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                 metricasTurno.pendientesComprobante > 0
-                  ? "border-red-500/60 bg-red-950/40"
-                  : "border-stone-800 bg-stone-900/90"
+                  ? "border-red-500/70 bg-red-950/50 hover:border-red-400"
+                  : "border-stone-800 bg-stone-900/90 hover:border-stone-600"
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-stone-300">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-stone-300">
                   Pend. comprobante
                 </span>
                 <ShieldAlert
-                  className={`h-3.5 w-3.5 ${
+                  className={`h-4 w-4 shrink-0 ${
                     metricasTurno.pendientesComprobante > 0
                       ? "text-red-400"
-                      : "text-stone-500"
+                      : "text-stone-400"
                   }`}
+                  aria-hidden="true"
                 />
               </div>
               <p
-                className={`mt-1 font-mono text-2xl font-black ${
+                className={`mt-1 font-mono text-2xl font-black tabular-nums ${
                   metricasTurno.pendientesComprobante > 0
-                    ? "text-red-300"
+                    ? "text-red-200"
                     : "text-white"
                 }`}
               >
                 {metricasTurno.pendientesComprobante}
               </p>
-            </div>
+              <p className="mt-0.5 truncate text-[11px] text-stone-300">
+                {metricasTurno.pendientesComprobante > 0
+                  ? "Requieren verificación para despacho"
+                  : "Sin transferencias pendientes"}
+              </p>
+            </button>
 
             <div className="rounded-xl border border-stone-800 bg-stone-900/90 px-3.5 py-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-stone-400">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-stone-300">
                   Entregados hoy
                 </span>
-                <PackageCheck className="h-3.5 w-3.5 text-emerald-400" />
+                <PackageCheck
+                  className="h-4 w-4 shrink-0 text-emerald-400"
+                  aria-hidden="true"
+                />
               </div>
-              <p className="mt-1 font-mono text-2xl font-black text-emerald-400">
+              <p className="mt-1 font-mono text-2xl font-black text-emerald-300 tabular-nums">
                 {metricasTurno.entregadosHoy}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-stone-300">
+                Completados en domicilio
               </p>
             </div>
 
@@ -626,179 +696,161 @@ export function OperatorDashboard({
               title="Suma solo pedidos confirmados, en preparación, en ruta y entregados (mismo criterio que Control de Caja)"
               className="rounded-xl border border-stone-800 bg-stone-900/90 px-3.5 py-2.5"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-stone-400">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-stone-300">
                   Facturación confirmada
                 </span>
-                <CheckCircle2 className="h-3.5 w-3.5 text-sky-400" />
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-sky-400"
+                  aria-hidden="true"
+                />
               </div>
-              <p className="mt-1 font-mono text-xl font-black text-amber-300">
+              <p className="mt-1 font-mono text-xl font-black text-amber-300 tabular-nums sm:text-2xl">
                 {formatARS(metricasTurno.facturacionConfirmada)}
               </p>
-              {metricasTurno.montoSinConfirmar > 0 && (
-                <p className="mt-0.5 truncate text-[10px] font-semibold text-stone-400">
-                  +{formatARS(metricasTurno.montoSinConfirmar)} sin confirmar
-                </p>
-              )}
+              <p className="mt-0.5 truncate text-[11px] font-medium text-stone-300 tabular-nums">
+                {metricasTurno.montoSinConfirmar > 0
+                  ? `+${formatARS(metricasTurno.montoSinConfirmar)} sin confirmar`
+                  : "Alineado con Control de Caja"}
+              </p>
             </div>
           </div>
 
-          <nav className="grid grid-cols-2 gap-2 rounded-xl bg-stone-900 p-1.5 sm:grid-cols-5 lg:col-span-7">
-            <button
-              type="button"
-              onClick={() => setTab("pedidos")}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-                tab === "pedidos"
-                  ? "bg-amber-500 text-stone-950 shadow"
-                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
-              }`}
-            >
-              <ClipboardList className="h-4 w-4 shrink-0" />
-              <span>Bandeja de Pedidos</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTab("moto")}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-                tab === "moto"
-                  ? "bg-amber-500 text-stone-950 shadow"
-                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
-              }`}
-            >
-              <Bike className="h-4 w-4 shrink-0" />
-              <span>Comanda para la Moto</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTab("caja")}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-                tab === "caja"
-                  ? "bg-amber-500 text-stone-950 shadow"
-                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
-              }`}
-            >
-              <Calculator className="h-4 w-4 shrink-0" />
-              <span>Control de Caja y Entregados</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTab("config")}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-                tab === "config"
-                  ? "bg-amber-500 text-stone-950 shadow"
-                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
-              }`}
-            >
-              <Settings className="h-4 w-4 shrink-0" />
-              <span>Config. y Catálogo</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTab("operadores")}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-                tab === "operadores"
-                  ? "bg-amber-500 text-stone-950 shadow"
-                  : "text-stone-300 hover:bg-stone-800 hover:text-white"
-              }`}
-            >
-              <Users className="h-4 w-4 shrink-0" />
-              <span>Operadores</span>
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      {authAlert && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900 shadow-sm print:hidden"
-        >
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" />
-            <span>
-              <strong>Error de autorización ({authAlert.status}):</strong>{" "}
-              {authAlert.message}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            disabled={signingOut}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-red-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-800 disabled:opacity-50"
+          {/* Navegación principal de 5 módulos con atajos Alt+1..Alt+5 */}
+          <nav
+            role="tablist"
+            aria-label="Módulos del Centro de Operaciones"
+            className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-stone-800 bg-stone-900/95 p-1.5 sm:grid-cols-3 lg:grid-cols-5"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Re-autenticar
-          </button>
-        </div>
-      )}
+            {NAV_TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(item.id)}
+                  className={`flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-extrabold transition-colors ${
+                    active
+                      ? "bg-amber-400 text-stone-950 shadow-sm"
+                      : "text-stone-200 hover:bg-stone-800 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                  <kbd
+                    className={`hidden rounded px-1.5 py-0.5 font-mono text-[10px] font-bold xl:inline-block ${
+                      active
+                        ? "bg-stone-950/15 text-stone-950"
+                        : "bg-stone-800 text-stone-300"
+                    }`}
+                  >
+                    {item.shortcut}
+                  </kbd>
+                </button>
+              );
+            })}
+          </nav>
+        </header>
 
-      {loadError && !authAlert && (
-        <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950 print:hidden">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
-          <span>{loadError}</span>
-        </div>
-      )}
+        {authAlert && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-900 shadow-sm print:hidden"
+          >
+            <div className="flex items-center gap-2.5">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+              <span>
+                <strong>Error de autorización ({authAlert.status}):</strong>{" "}
+                {authAlert.message}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-700 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Re-autenticar
+            </button>
+          </div>
+        )}
 
-      {/* Módulos operativos (carga diferida por pestaña con ErrorBoundary) */}
-      <ChunkErrorBoundary
-        contextLabel="el módulo operativo"
-        resetKey={tab}
-        compact
-      >
-        <Suspense fallback={<OperatorModuleFallback />}>
-          {tab === "pedidos" && (
-            <OrdersBoard
-              pedidos={pedidos}
-              loading={loadingPedidos}
-              onRefresh={() => {
-                void fetchPedidos({ force: true });
-              }}
-              onAdjustStock={handleAdjustStock}
-              onUpdateStatus={handleUpdateStatus}
-              onUpdateComprobante={handleUpdateComprobante}
+        {loadError && !authAlert && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950 print:hidden"
+          >
+            <AlertTriangle
+              className="h-4 w-4 shrink-0 text-amber-800"
+              aria-hidden="true"
             />
-          )}
+            <span>{loadError}</span>
+          </div>
+        )}
 
-          {tab === "moto" && (
-            <MotoDispatchPanel
-              localId={effectiveLocalId}
-              pedidos={pedidos}
-              onRouteCreated={() => {
-                void fetchPedidos({ force: true });
-              }}
-            />
-          )}
+        {/* Módulos operativos (carga diferida por pestaña con ErrorBoundary) */}
+        <main>
+          <ChunkErrorBoundary
+            contextLabel="el módulo operativo"
+            resetKey={tab}
+            compact
+          >
+            <Suspense fallback={<OperatorModuleFallback />}>
+              {tab === "pedidos" && (
+                <OrdersBoard
+                  pedidos={pedidos}
+                  loading={loadingPedidos}
+                  onRefresh={() => {
+                    void fetchPedidos({ force: true });
+                  }}
+                  onAdjustStock={handleAdjustStock}
+                  onUpdateStatus={handleUpdateStatus}
+                  onUpdateComprobante={handleUpdateComprobante}
+                />
+              )}
 
-          {tab === "caja" && (
-            <DailyCashClosePanel
-              localId={selectedLocalId}
-              pedidos={pedidos}
-              operatorEmail={userEmail}
-              onUpdateComprobante={handleUpdateComprobante}
-            />
-          )}
+              {tab === "moto" && (
+                <MotoDispatchPanel
+                  localId={effectiveLocalId}
+                  pedidos={pedidos}
+                  onRouteCreated={() => {
+                    void fetchPedidos({ force: true });
+                  }}
+                />
+              )}
 
-          {tab === "config" && (
-            <AdminConfigCatalogPanel
-              locales={locales}
-              onCatalogUpdated={() => {
-                api
-                  .listarLocales()
-                  .then((data) => setLocales(data))
-                  .catch(() => {});
-              }}
-            />
-          )}
+              {tab === "caja" && (
+                <DailyCashClosePanel
+                  localId={selectedLocalId}
+                  pedidos={pedidos}
+                  operatorEmail={userEmail}
+                  onUpdateComprobante={handleUpdateComprobante}
+                />
+              )}
 
-          {tab === "operadores" && (
-            <OperatorsAdminPanel currentUserEmail={userEmail} />
-          )}
-        </Suspense>
-      </ChunkErrorBoundary>
+              {tab === "config" && (
+                <AdminConfigCatalogPanel
+                  locales={locales}
+                  onCatalogUpdated={() => {
+                    api
+                      .listarLocales()
+                      .then((data) => setLocales(data))
+                      .catch(() => {});
+                  }}
+                />
+              )}
+
+              {tab === "operadores" && (
+                <OperatorsAdminPanel currentUserEmail={userEmail} />
+              )}
+            </Suspense>
+          </ChunkErrorBoundary>
+        </main>
+      </div>
     </div>
   );
 }

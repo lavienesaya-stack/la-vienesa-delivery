@@ -14,10 +14,10 @@ const OperatorDashboard = lazy(() =>
 
 function AuthGuardFallback({ label }: { label: string }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-stone-100 px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F3F1ED] px-4">
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-stone-200 bg-white px-8 py-6 shadow-sm">
-        <Loader2 className="h-7 w-7 animate-spin text-amber-500" />
-        <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
+        <Loader2 className="h-7 w-7 animate-spin text-amber-600" aria-hidden="true" />
+        <p className="text-xs font-bold uppercase tracking-wider text-stone-700">
           {label}
         </p>
       </div>

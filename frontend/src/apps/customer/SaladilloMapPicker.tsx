@@ -13,7 +13,7 @@ interface SaladilloMapPickerProps {
 
 function createPinIcon(isInside: boolean | null): L.DivIcon {
   const fill =
-    isInside === true ? "#059669" : isInside === false ? "#d97706" : "#1c1917";
+    isInside === true ? "#047857" : isInside === false ? "#b45309" : "#171412";
   const ring =
     isInside === true ? "#a7f3d0" : isInside === false ? "#fde68a" : "#fbbf24";
 
@@ -21,7 +21,7 @@ function createPinIcon(isInside: boolean | null): L.DivIcon {
     className: "lavienesa-map-pin",
     html: `
       <div style="position:relative;width:32px;height:40px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.35));">
-        <svg viewBox="0 0 32 40" width="32" height="40" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox="0 0 32 40" width="32" height="40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <path d="M16 1C7.716 1 1 7.716 1 16c0 10.5 15 23 15 23s15-12.5 15-23C31 7.716 24.284 1 16 1z" fill="${fill}" stroke="#ffffff" stroke-width="2"/>
           <circle cx="16" cy="15.5" r="5.5" fill="${ring}" stroke="#ffffff" stroke-width="1.5"/>
         </svg>
@@ -68,7 +68,7 @@ export function SaladilloMapPicker({
     }).addTo(map);
 
     const polyLayer = L.polygon(activePolygon, {
-      color: "#059669",
+      color: "#047857",
       weight: 2.5,
       opacity: 0.9,
       fillColor: "#10b981",
@@ -101,7 +101,6 @@ export function SaladilloMapPicker({
       onSelectCoordsRef.current(nextLat, nextLng);
     });
 
-    // Ajustar tamaño tras animación de renderizado en móvil
     const resizeTimer = window.setTimeout(() => {
       map.invalidateSize();
     }, 120);
@@ -134,7 +133,7 @@ export function SaladilloMapPicker({
     }
   }, [isInsidePerimeter]);
 
-  // Mover marcador y centrar suavemente cuando cambian lat/lng desde dirección, GPS o selector rápido
+  // Mover marcador y centrar suavemente respetando prefers-reduced-motion
   useEffect(() => {
     const map = mapRef.current;
     const marker = markerRef.current;
@@ -151,15 +150,23 @@ export function SaladilloMapPicker({
     const needsPan =
       Math.abs(center.lat - lat) > 0.0002 || Math.abs(center.lng - lng) > 0.0002;
     if (needsPan) {
-      map.flyTo([lat, lng], Math.max(map.getZoom(), 14), { duration: 0.45 });
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (prefersReducedMotion) {
+        map.setView([lat, lng], Math.max(map.getZoom(), 14), { animate: false });
+      } else {
+        map.flyTo([lat, lng], Math.max(map.getZoom(), 14), { duration: 0.4 });
+      }
     }
   }, [lat, lng]);
 
   return (
     <div
       ref={containerRef}
+      role="region"
       aria-label="Mapa interactivo del perímetro de envío en Saladillo"
-      className="h-60 w-full rounded-2xl border border-stone-200 bg-stone-100"
+      className="h-60 w-full overflow-hidden rounded-2xl border border-stone-300 bg-stone-100"
       style={{ zIndex: 1 }}
     />
   );

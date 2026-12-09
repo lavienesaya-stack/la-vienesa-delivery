@@ -4,9 +4,11 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Clock,
   Croissant,
   Flame,
   Fuel,
+  LayoutGrid,
   Lock,
   MapPin,
   Minus,
@@ -52,28 +54,40 @@ const UNIT_THEME: Record<
   UnidadNegocioCodigo,
   {
     headerBg: string;
+    iconWrap: string;
     pillActive: string;
     accentBadge: string;
     cardHighlight: string;
+    qtyBadge: string;
+    headerCardActive: string;
   }
 > = {
   SHOP_SHELL: {
-    headerBg: "bg-gradient-to-r from-amber-50 to-red-50/70 border-amber-200",
-    pillActive: "bg-red-700 text-white border-red-700",
-    accentBadge: "bg-amber-200/80 text-red-900",
-    cardHighlight: "border-amber-500 ring-1 ring-amber-400/50",
+    headerBg: "bg-gradient-to-br from-red-50 via-amber-50/70 to-white border-red-200/80",
+    iconWrap: "bg-red-700 text-white shadow-sm",
+    pillActive: "bg-red-700 text-white border-red-700 shadow-sm",
+    accentBadge: "bg-red-100 text-red-900 border border-red-200/80",
+    cardHighlight: "border-red-500/80 ring-1 ring-red-400/40 bg-red-50/20",
+    qtyBadge: "bg-red-700 text-white",
+    headerCardActive: "border-red-400/80 bg-red-950/60 ring-1 ring-red-400/50",
   },
   PANADERIA_PASTELERIA: {
-    headerBg: "bg-gradient-to-r from-orange-50 to-amber-50/70 border-orange-200",
-    pillActive: "bg-amber-700 text-white border-amber-700",
-    accentBadge: "bg-orange-200/70 text-orange-950",
-    cardHighlight: "border-orange-500 ring-1 ring-orange-400/50",
+    headerBg: "bg-gradient-to-br from-amber-50 via-orange-50/60 to-white border-amber-200/90",
+    iconWrap: "bg-amber-700 text-white shadow-sm",
+    pillActive: "bg-amber-800 text-white border-amber-800 shadow-sm",
+    accentBadge: "bg-amber-100 text-amber-950 border border-amber-200/90",
+    cardHighlight: "border-amber-600/80 ring-1 ring-amber-400/40 bg-amber-50/25",
+    qtyBadge: "bg-amber-800 text-white",
+    headerCardActive: "border-amber-400/80 bg-amber-950/50 ring-1 ring-amber-400/50",
   },
   RESTOBAR: {
-    headerBg: "bg-gradient-to-r from-stone-900 to-stone-800 border-stone-800 text-white",
-    pillActive: "bg-stone-900 text-amber-300 border-stone-900",
-    accentBadge: "bg-amber-400/20 text-amber-300",
-    cardHighlight: "border-stone-900 ring-1 ring-stone-800/30",
+    headerBg: "bg-gradient-to-br from-[#1B1815] via-stone-900 to-stone-800 border-stone-700 text-white",
+    iconWrap: "bg-amber-400 text-stone-950 shadow-sm",
+    pillActive: "bg-stone-900 text-amber-300 border-stone-900 shadow-sm",
+    accentBadge: "bg-amber-400/15 text-amber-200 border border-amber-400/30",
+    cardHighlight: "border-stone-900 ring-1 ring-stone-800/35 bg-stone-50/50",
+    qtyBadge: "bg-stone-900 text-amber-300",
+    headerCardActive: "border-amber-300/80 bg-stone-800 ring-1 ring-amber-300/50",
   },
 };
 
@@ -122,7 +136,7 @@ export function CustomerApp() {
     return () => window.clearInterval(intervalId);
   }, []);
 
-  // Carga inicial de locales, horarios, catálogo, config de pago y cotización base
+  // Carga inicial de locales, horarios, catálogo y config de pago
   useEffect(() => {
     let active = true;
 
@@ -211,6 +225,11 @@ export function CustomerApp() {
         0
       ),
     [cartItems]
+  );
+
+  const openUnitsCount = useMemo(
+    () => units.filter((u) => u.estadoHorario.local_abierto).length,
+    [units]
   );
 
   const costoEnvio = geoResult ? geoResult.costo_envio : 1500;
@@ -360,7 +379,6 @@ export function CustomerApp() {
       });
       setGeoResult(res);
     } catch {
-      // Respaldo operativo inmediato si no hubiera conexión a la API
       setGeoResult({
         es_dentro_perimetro: mode === "dentro",
         zona_codigo: mode === "dentro" ? "PERIMETRO_SALADILLO" : "FUERA_PERIMETRO",
@@ -403,7 +421,6 @@ export function CustomerApp() {
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      // Si hay productos con cocina del Restobar, priorizamos esa unidad como origen principal
       const kitchenRestobarItem = cartItems.find(
         (it) => it.unidadCodigo === "RESTOBAR" && it.producto.requiere_cocina
       );
@@ -443,55 +460,94 @@ export function CustomerApp() {
   };
 
   return (
-    <div className="mx-auto min-h-screen max-w-md px-3 pb-28 pt-3">
+    <div className="mx-auto min-h-screen w-full max-w-lg px-3 pb-28 pt-3 sm:px-4">
       {/* Cabecera Hero Mobile-First */}
-      <header className="rounded-3xl bg-stone-950 p-4 text-white shadow-lg">
-        <div className="w-full">
+      <header className="lv-dark-surface relative overflow-hidden rounded-3xl border border-stone-800/90 bg-[#171412] p-4 text-white shadow-xl">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-amber-500/10 blur-2xl"
+        />
+
+        {/* Franja superior: localidad + hora Argentina en vivo */}
+        <div className="relative mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-stone-300">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+            Saladillo, Buenos Aires
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-stone-700/80 bg-stone-900/90 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-300 tabular-nums">
+              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {nowHHMM} hs
+            </span>
+            <span className="hidden items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-950/70 px-2 py-0.5 text-[10px] font-bold text-emerald-300 sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              {openUnitsCount}/3 abiertas
+            </span>
+          </div>
+        </div>
+
+        {/* Logotipo oficial La Vienesa YA! */}
+        <div className="relative flex justify-center py-1">
           <img
             src="/logo-lavienesa.png"
             alt="La Vienesa YA!"
-            className="h-auto w-full object-contain"
+            className="max-h-20 w-auto max-w-full object-contain sm:max-h-24"
           />
         </div>
 
-        {/* Estado en vivo compacto de las 3 unidades */}
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
+        {/* Estado en vivo interactivo de las 3 unidades */}
+        <div className="relative mt-3 grid grid-cols-3 gap-1.5">
           {units.map((u) => {
             const abierto = u.estadoHorario.local_abierto;
             const cocinaOff =
               abierto && u.corteCocinaHHMM && !u.estadoHorario.cocina_habilitada;
+            const isSelected = view === "catalog" && unitFilter === u.codigo;
 
             return (
               <button
                 key={u.codigo}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => {
                   setView("catalog");
-                  setUnitFilter(u.codigo);
+                  setUnitFilter((prev) => (prev === u.codigo ? "ALL" : u.codigo));
                 }}
-                className="rounded-2xl border border-stone-800 bg-stone-900/90 px-2 py-2 text-left transition hover:border-amber-500/60"
+                className={`cursor-pointer rounded-2xl border px-2.5 py-2 text-left transition-colors ${
+                  isSelected
+                    ? UNIT_THEME[u.codigo].headerCardActive
+                    : "border-stone-800 bg-stone-900/90 hover:border-amber-400/60"
+                }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate text-[11px] font-bold text-white">
+                  <span className="truncate text-[11px] font-extrabold text-white">
                     {u.codigo === "PANADERIA_PASTELERIA"
                       ? "Panadería"
                       : u.nombre}
                   </span>
                   <span
+                    aria-hidden="true"
                     className={`h-2 w-2 shrink-0 rounded-full ${
                       !abierto
-                        ? "bg-red-500"
+                        ? "bg-red-400"
                         : cocinaOff
                           ? "bg-amber-400"
                           : "bg-emerald-400"
                     }`}
                   />
                 </div>
-                <p className="mt-0.5 truncate text-[10px] text-stone-400">
+                <p
+                  className={`mt-0.5 truncate text-[10px] font-medium ${
+                    !abierto
+                      ? "text-red-300"
+                      : cocinaOff
+                        ? "text-amber-300"
+                        : "text-stone-300"
+                  }`}
+                >
                   {!abierto
                     ? "Cerrado"
                     : cocinaOff
-                      ? "Sin cocina (>23h)"
+                      ? "Sin cocina >23h"
                       : u.horarioTexto}
                 </p>
               </button>
@@ -499,360 +555,461 @@ export function CustomerApp() {
           })}
         </div>
 
-        {/* Navegador Catálogo vs Mi Pedido Unificado */}
-        <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-stone-900 p-1">
+        {/* Navegador segmentado: Catálogo vs Mi Pedido Unificado */}
+        <div
+          role="tablist"
+          aria-label="Secciones de la tienda"
+          className="relative mt-3 grid grid-cols-2 gap-1.5 rounded-2xl border border-stone-800 bg-stone-900/95 p-1"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={view === "catalog"}
             onClick={() => setView("catalog")}
-            className={`rounded-xl py-2 text-xs font-bold transition ${
+            className={`cursor-pointer rounded-xl py-2.5 text-xs font-extrabold transition-colors ${
               view === "catalog"
-                ? "bg-amber-500 text-stone-950 shadow"
-                : "text-stone-300 hover:text-white"
+                ? "bg-amber-400 text-stone-950 shadow-sm"
+                : "text-stone-300 hover:bg-stone-800 hover:text-white"
             }`}
           >
             Catálogo (3 unidades)
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={view === "checkout"}
             onClick={() => setView("checkout")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+            className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-extrabold transition-colors ${
               view === "checkout"
-                ? "bg-amber-500 text-stone-950 shadow"
-                : "text-stone-300 hover:text-white"
+                ? "bg-amber-400 text-stone-950 shadow-sm"
+                : "text-stone-300 hover:bg-stone-800 hover:text-white"
             }`}
           >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            Mi Pedido ({totalItemsCount})
+            <ShoppingBag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Mi Pedido</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-black leading-none tabular-nums ${
+                view === "checkout"
+                  ? "bg-stone-950 text-amber-300"
+                  : totalItemsCount > 0
+                    ? "bg-amber-400 text-stone-950"
+                    : "bg-stone-800 text-stone-300"
+              }`}
+            >
+              {totalItemsCount}
+            </span>
           </button>
         </div>
       </header>
 
+      {/* Región accesible para anunciar cambios de carrito */}
+      <span className="sr-only" role="status" aria-atomic="true">
+        {totalItemsCount > 0
+          ? `${totalItemsCount} productos en el carrito unificado, total estimado ${formatARS(totalEstimado)}`
+          : "Carrito vacío"}
+      </span>
+
       {errorMsg && (
-        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-900">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+        <div
+          role="alert"
+          className="mt-3 flex items-start gap-2.5 rounded-2xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-900 shadow-sm"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {view === "catalog" ? (
-        <div className="mt-4 space-y-5">
-          {/* Filtro horizontal de unidades */}
-          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-            {units.map((u) => (
+      <main className="mt-4">
+        {view === "catalog" ? (
+          <div className="space-y-5">
+            {/* Filtro horizontal de unidades con "Todos" explícito */}
+            <div
+              role="group"
+              aria-label="Filtrar catálogo por unidad de negocio"
+              className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1"
+            >
               <button
-                key={u.codigo}
                 type="button"
-                onClick={() =>
-                  setUnitFilter((prev) => (prev === u.codigo ? "ALL" : u.codigo))
-                }
-                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                  unitFilter === u.codigo
-                    ? UNIT_THEME[u.codigo].pillActive
-                    : "border-stone-300 bg-white text-stone-700"
+                aria-pressed={unitFilter === "ALL"}
+                onClick={() => setUnitFilter("ALL")}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                  unitFilter === "ALL"
+                    ? "border-stone-900 bg-stone-900 text-white shadow-sm"
+                    : "border-stone-300 bg-white text-stone-700 hover:border-stone-400 hover:bg-stone-50"
                 }`}
               >
-                {u.nombre}
+                <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Todas (3)</span>
               </button>
-            ))}
-          </div>
 
-          {/* Catálogo organizado por las 3 unidades de negocio */}
-          {visibleUnits.map((unidad) => {
-            const Icon = UNIT_ICONS[unidad.codigo];
-            const theme = UNIT_THEME[unidad.codigo];
-            const isDarkHeader = unidad.codigo === "RESTOBAR";
-            const { local_abierto, cocina_habilitada, mensaje } = unidad.estadoHorario;
+              {units.map((u) => {
+                const Icon = UNIT_ICONS[u.codigo];
+                const active = unitFilter === u.codigo;
+                const availCount = u.productos.filter((p) => p.disponible_ahora).length;
 
-            return (
-              <section key={unidad.codigo} className="space-y-2.5">
-                {/* Tarjeta de cabecera por Unidad de Negocio */}
-                <div
-                  className={`rounded-3xl border p-4 shadow-sm ${theme.headerBg}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
-                          isDarkHeader
-                            ? "bg-amber-500 text-stone-950"
-                            : "bg-white text-stone-900 shadow-sm"
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h2
-                          className={`font-display text-lg font-bold leading-tight ${
-                            isDarkHeader ? "text-white" : "text-stone-900"
-                          }`}
-                        >
-                          {unidad.nombre}
-                        </h2>
-                        <p
-                          className={`mt-0.5 flex items-center gap-1 text-xs ${
-                            isDarkHeader ? "text-stone-300" : "text-stone-600"
-                          }`}
-                        >
-                          <MapPin className="h-3 w-3 shrink-0" />
-                          {unidad.ubicacion}
-                        </p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold ${theme.accentBadge}`}
-                    >
-                      {unidad.horarioTexto}
-                    </span>
-                  </div>
-
-                  {/* Badge en vivo de horario / corte cocina 23:00 */}
-                  <div
-                    className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs font-semibold ${
-                      !local_abierto
-                        ? "bg-red-100 text-red-900"
-                        : !cocina_habilitada
-                          ? "bg-amber-100 text-amber-950"
-                          : "bg-emerald-100 text-emerald-950"
+                return (
+                  <button
+                    key={u.codigo}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setUnitFilter((prev) => (prev === u.codigo ? "ALL" : u.codigo))
+                    }
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                      active
+                        ? UNIT_THEME[u.codigo].pillActive
+                        : "border-stone-300 bg-white text-stone-800 hover:border-stone-400 hover:bg-stone-50"
                     }`}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <span
-                        className={`h-2 w-2 rounded-full ${
-                          !local_abierto
-                            ? "bg-red-600"
-                            : !cocina_habilitada
-                              ? "bg-amber-600"
-                              : "bg-emerald-600"
-                        }`}
-                      />
-                      {mensaje}
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {u.codigo === "PANADERIA_PASTELERIA"
+                        ? "Panadería y Pastelería"
+                        : u.nombre}
                     </span>
-                    {unidad.corteCocinaTexto && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold text-stone-800">
-                        <Flame className="h-3 w-3 text-orange-600" />
-                        {unidad.corteCocinaTexto}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                        active
+                          ? "bg-white/20 text-current"
+                          : "bg-stone-100 text-stone-700"
+                      }`}
+                    >
+                      {availCount}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-                {/* Productos de la unidad */}
-                <div className="space-y-2">
-                  {unidad.productos.map((prod) => {
-                    const key = makeCartKey(unidad.codigo, prod.id);
-                    const qty = cart[key]?.cantidad || 0;
-                    const available = prod.disponible_ahora;
+            {/* Catálogo organizado por las 3 unidades de negocio */}
+            {visibleUnits.map((unidad) => {
+              const Icon = UNIT_ICONS[unidad.codigo];
+              const theme = UNIT_THEME[unidad.codigo];
+              const isDarkHeader = unidad.codigo === "RESTOBAR";
+              const { local_abierto, cocina_habilitada, mensaje } = unidad.estadoHorario;
 
-                    return (
-                      <article
-                        key={key}
-                        className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-sm transition ${
-                          !available
-                            ? "border-stone-200 bg-stone-100/80 opacity-65"
-                            : qty > 0
-                              ? theme.cardHighlight
-                              : "border-stone-200"
-                        }`}
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          {prod.imagen_url?.trim() && (
-                            <img
-                              src={prod.imagen_url.trim()}
-                              alt={prod.nombre}
-                              loading="lazy"
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
-                              className="h-20 w-20 shrink-0 rounded-2xl border border-stone-100 object-cover"
-                            />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <h3 className="text-sm font-bold text-stone-900">
-                                {prod.nombre}
-                              </h3>
-                              {prod.requiere_cocina && (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">
-                                  <Flame className="h-2.5 w-2.5" />
-                                  Cocina 23h
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="mt-0.5 text-xs leading-snug text-stone-500">
-                              {prod.descripcion}
-                            </p>
-
-                            <div className="mt-2 flex items-center gap-2">
-                              <span className="font-mono text-sm font-extrabold text-stone-900">
-                                {formatARS(prod.precio_base)}
-                              </span>
-                              {!available && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
-                                  <Lock className="h-2.5 w-2.5" />
-                                  {!local_abierto
-                                    ? "Unidad cerrada"
-                                    : "Cocina cerrada (>23:00)"}
-                                </span>
-                              )}
-                            </div>
-                          </div>
+              return (
+                <section key={unidad.codigo} className="space-y-2.5">
+                  {/* Tarjeta de cabecera por Unidad de Negocio */}
+                  <div
+                    className={`rounded-3xl border p-4 shadow-sm ${theme.headerBg}`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <div
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${theme.iconWrap}`}
+                        >
+                          <Icon className="h-5 w-5" aria-hidden="true" />
                         </div>
+                        <div className="min-w-0">
+                          <h2
+                            className={`font-display text-lg font-bold leading-tight ${
+                              isDarkHeader ? "text-white" : "text-stone-900"
+                            }`}
+                          >
+                            {unidad.nombre}
+                          </h2>
+                          <p
+                            className={`mt-0.5 flex items-center gap-1 text-xs font-medium ${
+                              isDarkHeader ? "text-stone-300" : "text-stone-600"
+                            }`}
+                          >
+                            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{unidad.ubicacion}</span>
+                          </p>
+                        </div>
+                      </div>
 
-                        {/* Controles táctiles de cantidad */}
-                        {available ? (
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {qty > 0 && (
-                              <>
-                                <button
-                                  type="button"
-                                  aria-label={`Quitar uno de ${prod.nombre}`}
-                                  onClick={() => updateCartItem(prod, unidad, -1)}
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-stone-300 bg-stone-50 text-stone-800 active:scale-95"
-                                >
-                                  <Minus className="h-4 w-4" />
-                                </button>
-                                <span className="w-5 text-center font-mono text-sm font-extrabold text-stone-900">
-                                  {qty}
-                                </span>
-                              </>
+                      <span
+                        className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums ${theme.accentBadge}`}
+                      >
+                        {unidad.horarioTexto}
+                      </span>
+                    </div>
+
+                    {/* Badge en vivo de horario / corte cocina 23:00 */}
+                    <div
+                      className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs font-semibold ${
+                        !local_abierto
+                          ? "bg-red-100 text-red-950"
+                          : !cocina_habilitada
+                            ? "bg-amber-100 text-amber-950"
+                            : "bg-emerald-100 text-emerald-950"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            !local_abierto
+                              ? "bg-red-700"
+                              : !cocina_habilitada
+                                ? "bg-amber-700"
+                                : "bg-emerald-700"
+                          }`}
+                        />
+                        {mensaje}
+                      </span>
+                      {unidad.corteCocinaTexto && (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-bold text-stone-900">
+                          <Flame className="h-3 w-3 text-orange-700" aria-hidden="true" />
+                          {unidad.corteCocinaTexto}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Productos de la unidad */}
+                  <div className="space-y-2.5">
+                    {unidad.productos.map((prod) => {
+                      const key = makeCartKey(unidad.codigo, prod.id);
+                      const qty = cart[key]?.cantidad || 0;
+                      const available = prod.disponible_ahora;
+
+                      return (
+                        <article
+                          key={key}
+                          className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-sm transition-colors ${
+                            !available
+                              ? "border-stone-200 bg-stone-100/85 opacity-75"
+                              : qty > 0
+                                ? theme.cardHighlight
+                                : "border-stone-200/90 hover:border-stone-300"
+                          }`}
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            {prod.imagen_url?.trim() && (
+                              <img
+                                src={prod.imagen_url.trim()}
+                                alt={prod.nombre}
+                                loading="lazy"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                                className="h-20 w-20 shrink-0 rounded-2xl border border-stone-200/80 bg-stone-100 object-cover"
+                              />
                             )}
-                            <button
-                              type="button"
-                              aria-label={`Agregar ${prod.nombre}`}
-                              onClick={() => updateCartItem(prod, unidad, 1)}
-                              className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-stone-950 shadow-sm transition hover:bg-amber-400 active:scale-95"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <h3 className="text-sm font-bold leading-snug text-stone-900">
+                                  {prod.nombre}
+                                </h3>
+                                {prod.requiere_cocina && (
+                                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-orange-200 bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-900">
+                                    <Flame className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                    Cocina 23h
+                                  </span>
+                                )}
+                              </div>
+
+                              {prod.descripcion && (
+                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-600">
+                                  {prod.descripcion}
+                                </p>
+                              )}
+
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-sm font-extrabold text-stone-950 tabular-nums">
+                                  {formatARS(prod.precio_base)}
+                                </span>
+                                {qty > 0 && available && (
+                                  <span
+                                    className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${theme.qtyBadge}`}
+                                  >
+                                    {qty} en pedido · {formatARS(prod.precio_base * qty)}
+                                  </span>
+                                )}
+                                {!available && (
+                                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-900">
+                                    <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                    {!local_abierto
+                                      ? "Unidad cerrada"
+                                      : "Cocina cerrada (>23:00)"}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                           </div>
-                        ) : (
-                          <div className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-stone-300 bg-stone-200/80 px-2.5 text-[11px] font-bold text-stone-500">
-                            <Lock className="h-3.5 w-3.5" />
-                            Bloqueado
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="mt-4 space-y-4">
-          <button
-            type="button"
-            onClick={() => setView("catalog")}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 hover:text-stone-950"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Seguir sumando productos de las 3 unidades
-          </button>
 
-          <UnifiedCartSection
-            items={cartItems}
-            onUpdateQty={updateCartQtyByKey}
-            onRemoveItem={removeCartItem}
-            onClearCart={() => setCart({})}
-          />
+                          {/* Controles táctiles de cantidad (mín. 40x40px para dedo cómodo) */}
+                          {available ? (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {qty > 0 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    aria-label={`Quitar uno de ${prod.nombre}`}
+                                    onClick={() => updateCartItem(prod, unidad, -1)}
+                                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-stone-50 text-stone-900 transition-colors hover:bg-stone-200 active:scale-95"
+                                  >
+                                    <Minus className="h-4 w-4" aria-hidden="true" />
+                                  </button>
+                                  <span className="w-6 text-center font-mono text-sm font-extrabold text-stone-950 tabular-nums">
+                                    {qty}
+                                  </span>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Agregar ${prod.nombre}`}
+                                onClick={() => updateCartItem(prod, unidad, 1)}
+                                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-amber-400 text-stone-950 shadow-sm transition-colors hover:bg-amber-300 active:scale-95"
+                              >
+                                <Plus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-stone-300 bg-stone-200/80 px-2.5 text-[11px] font-bold text-stone-700">
+                              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              Bloqueado
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Retorno rápido + indicador de flujo 3 pasos */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setView("catalog")}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-800 shadow-sm transition-colors hover:border-stone-400 hover:bg-stone-50"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Seguir sumando productos
+              </button>
 
-          <AddressZoneChecker
-            direccion={direccion}
-            referencias={referencias}
-            lat={lat}
-            lng={lng}
-            geoResult={geoResult}
-            loading={geoLoading}
-            onDireccionChange={setDireccion}
-            onReferenciasChange={setReferencias}
-            onQuoteByAddress={handleQuoteByAddress}
-            onSelectCoords={handleSelectMapCoords}
-            onSelectQuickPerimeter={handleSelectQuickPerimeter}
-          />
+              <ol
+                aria-label="Pasos del pedido"
+                className="flex items-center gap-1.5 text-[11px] font-bold text-stone-600"
+              >
+                <li className="rounded-full bg-stone-900 px-2 py-0.5 text-amber-300">
+                  1. Pedido
+                </li>
+                <li aria-hidden="true">·</li>
+                <li className="rounded-full bg-stone-200 px-2 py-0.5 text-stone-800">
+                  2. Envío
+                </li>
+                <li aria-hidden="true">·</li>
+                <li className="rounded-full bg-stone-200 px-2 py-0.5 text-stone-800">
+                  3. Pago
+                </li>
+              </ol>
+            </div>
 
-          <WhatsAppCheckout
-            clienteNombre={clienteNombre}
-            clienteWhatsapp={clienteWhatsapp}
-            direccion={direccion}
-            referencias={referencias}
-            metodoPago={metodoPago}
-            pagaCon={pagaCon}
-            observaciones={observaciones}
-            cartItems={cartItems}
-            subtotal={subtotal}
-            costoEnvio={costoEnvio}
-            geoResult={geoResult}
-            configPago={configPago}
-            pedidoConfirmado={pedidoConfirmado}
-            submitting={submitting}
-            onClienteNombreChange={setClienteNombre}
-            onClienteWhatsappChange={setClienteWhatsapp}
-            onMetodoPagoChange={setMetodoPago}
-            onPagaConChange={setPagaCon}
-            onObservacionesChange={setObservaciones}
-            onConfirmOrder={handleConfirmOrder}
-          />
-        </div>
-      )}
+            <UnifiedCartSection
+              items={cartItems}
+              onUpdateQty={updateCartQtyByKey}
+              onRemoveItem={removeCartItem}
+              onClearCart={() => setCart({})}
+            />
 
-      {/* Footer discreto de la tienda móvil (2 líneas, altura fija) */}
-      <footer className="mt-8 flex h-16 flex-col items-center justify-center gap-1 border-t border-stone-200 text-center">
-        <div className="flex items-center justify-center gap-2 text-[11px] text-stone-400">
-          <span>La Vienesa YA! • Saladillo, Buenos Aires</span>
-          <span>•</span>
+            <AddressZoneChecker
+              direccion={direccion}
+              referencias={referencias}
+              lat={lat}
+              lng={lng}
+              geoResult={geoResult}
+              loading={geoLoading}
+              onDireccionChange={setDireccion}
+              onReferenciasChange={setReferencias}
+              onQuoteByAddress={handleQuoteByAddress}
+              onSelectCoords={handleSelectMapCoords}
+              onSelectQuickPerimeter={handleSelectQuickPerimeter}
+            />
+
+            <WhatsAppCheckout
+              clienteNombre={clienteNombre}
+              clienteWhatsapp={clienteWhatsapp}
+              direccion={direccion}
+              referencias={referencias}
+              metodoPago={metodoPago}
+              pagaCon={pagaCon}
+              observaciones={observaciones}
+              cartItems={cartItems}
+              subtotal={subtotal}
+              costoEnvio={costoEnvio}
+              geoResult={geoResult}
+              configPago={configPago}
+              pedidoConfirmado={pedidoConfirmado}
+              submitting={submitting}
+              onClienteNombreChange={setClienteNombre}
+              onClienteWhatsappChange={setClienteWhatsapp}
+              onMetodoPagoChange={setMetodoPago}
+              onPagaConChange={setPagaCon}
+              onObservacionesChange={setObservaciones}
+              onConfirmOrder={handleConfirmOrder}
+            />
+          </div>
+        )}
+      </main>
+
+      {/* Footer discreto de la tienda móvil (2 líneas, contraste AA >= 4.5:1) */}
+      <footer className="mt-8 flex min-h-16 flex-col items-center justify-center gap-1 border-t border-stone-200/90 py-3 text-center">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs text-stone-600">
+          <span>La Vienesa YA! · Saladillo, Buenos Aires</span>
+          <span aria-hidden="true">·</span>
           <Link
             to="/operaciones"
-            className="font-medium text-stone-400 underline-offset-2 transition hover:text-stone-600 hover:underline"
+            className="font-semibold text-stone-600 underline-offset-2 transition-colors hover:text-stone-950 hover:underline"
           >
             Acceso Operadores
           </Link>
         </div>
-        <p className="text-[11px] font-medium text-stone-400">
+        <p className="text-[11px] font-medium text-stone-600">
           Matias Vidal - Desarrollo de Software
         </p>
       </footer>
 
       {/* Barra flotante móvil del Carrito Unificado */}
       {totalItemsCount > 0 && view === "catalog" && (
-        <div className="fixed bottom-3 left-0 right-0 z-40 px-3">
-          <div className="mx-auto max-w-md">
+        <div className="lv-dark-surface fixed bottom-3 left-0 right-0 z-40 px-3 pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto max-w-lg">
             <button
               type="button"
               onClick={() => {
                 setView("checkout");
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                window.scrollTo({
+                  top: 0,
+                  behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                    ? "auto"
+                    : "smooth",
+                });
               }}
-              className="animate-slide-up flex w-full items-center justify-between rounded-2xl bg-stone-950 px-4 py-3.5 text-white shadow-2xl ring-1 ring-amber-400/40 transition hover:bg-stone-900 active:scale-[0.99]"
+              className="animate-slide-up flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-[#171412] px-4 py-3.5 text-white shadow-2xl transition-colors hover:bg-stone-900 active:scale-[0.99]"
             >
-              <div className="flex items-center gap-3 text-left">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 font-mono text-sm font-extrabold text-stone-950">
+              <div className="flex min-w-0 items-center gap-3 text-left">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400 font-mono text-sm font-black text-stone-950 tabular-nums">
                   {totalItemsCount}
                 </span>
-                <div>
-                  <p className="text-xs font-extrabold text-white">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-extrabold text-white sm:text-sm">
                     Ver carrito unificado
                   </p>
-                  <p className="text-[11px] text-stone-300">
+                  <p className="truncate text-[11px] text-stone-300">
                     {combinedUnitsCount}{" "}
-                    {combinedUnitsCount === 1 ? "unidad" : "unidades"} • Envío{" "}
-                    {formatARS(costoEnvio)}
+                    {combinedUnitsCount === 1 ? "unidad" : "unidades"} · Envío{" "}
+                    <span className="font-mono tabular-nums">{formatARS(costoEnvio)}</span>
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 text-right">
+              <div className="flex shrink-0 items-center gap-2 text-right">
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-amber-300">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                     Total est.
                   </p>
-                  <p className="font-mono text-base font-extrabold text-white">
+                  <p className="font-mono text-base font-extrabold text-white tabular-nums">
                     {formatARS(totalEstimado)}
                   </p>
                 </div>
-                <ArrowRight className="h-4 w-4 text-amber-400" />
+                <ArrowRight className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
               </div>
             </button>
           </div>

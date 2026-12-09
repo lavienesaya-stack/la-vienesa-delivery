@@ -1,6 +1,6 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Última actualización verificada:** 8 de diciembre de 2026 (sobre commit `ff917e7` + actualización de polígono real OSM de Saladillo, mapa interactivo Leaflet y `README.md`).  
+> **Última actualización verificada:** 9 de diciembre de 2026 (sobre commit `2dcb43a` + rediseño integral UI/UX Pro Max de `/` y `/operaciones`).  
 > **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
@@ -15,26 +15,26 @@
 - **Repositorio Git:**
   - Rama activa: `main` sincronizada con `origin/main` (desplegado automáticamente en Vercel).
   - Remoto: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
-  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`), `688756a` (Supabase Realtime), `3b16c87` (cierre de los 4 ítems de Prioridad Alta), `ff917e7` (panel de gestión de operadores) y el cierre de polígono real OSM + mapa interactivo Leaflet + `README.md`.
+  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`), `688756a` (Supabase Realtime), `3b16c87` (cierre de los 4 ítems de Prioridad Alta), `ff917e7` (panel de gestión de operadores), `2dcb43a` (polígono real OSM + mapa interactivo Leaflet + `README.md`) y el rediseño integral **UI UX Pro Max** de App Cliente (`/`) y Centro de Operaciones (`/operaciones`).
 - **Dominio y DNS:**
   - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - **Base de Datos, Auth, Realtime y Storage (Supabase):**
   - Proyecto: `https://odefropefuoiqkqtfgbo.supabase.co`.
   - **12 migraciones SQL versionadas** (`001` a `012`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `012_cierres_caja_alcance_global.sql` inclusive, ya aplicada y verificada en producción).
   - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos (con Realtime en `supabase_realtime` y lecturas relacionales/batch sin `N+1`), ítems, auditoría, comandas de ruta, cierres de caja (con alcance `GLOBAL` vs `LOCAL` sin colisión) y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
-- **Estado de calidad y auditoría productiva verificados (08/12/2026):**
-  - **Backend (`pytest -v`):** **81/81 tests aprobados** en `23.22s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
-  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `6.41s` (`1654` módulos transformados):
-    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-Btrjf-RZ.js` **`253.60 kB`** (**`79.10 kB` gzip**) — sin incluir `leaflet`, `@supabase/supabase-js` ni código de `/operaciones`.
-    - **Chunk diferido Mapa Interactivo (`/` checkout):** `SaladilloMapPicker` (`152.40 kB` JS / `44.74 kB` gzip + `15.04 kB` CSS) cargado bajo demanda con `React.lazy` + `Suspense` + `ChunkErrorBoundary`.
-    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` + `imageCompression` (`44.92 kB`), `OperatorDashboard` + `useOrdersRealtime` (`24.12 kB`), `OrdersBoard` (`22.76 kB`), `OperatorsAdminPanel` (`18.38 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.17 kB`), `OperatorLogin` (`6.85 kB`), `OperatorAuthGuard` (`2.21 kB`).
+- **Estado de calidad y auditoría productiva verificados (09/12/2026):**
+  - **Backend (`pytest -v`):** **81/81 tests aprobados** en `26.18s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
+  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `5.93s` (`1654` módulos transformados):
+    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-YDvnRAxA.js` **`266.92 kB`** (**`81.62 kB` gzip**) — sin incluir `leaflet`, `@supabase/supabase-js` ni código de `/operaciones`.
+    - **Chunk diferido Mapa Interactivo (`/` checkout):** `SaladilloMapPicker` (`152.58 kB` JS / `44.83 kB` gzip + `15.04 kB` CSS) cargado bajo demanda con `React.lazy` + `Suspense` + `ChunkErrorBoundary`.
+    - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` + `imageCompression` (`45.35 kB`), `OrdersBoard` (`26.70 kB`), `OperatorDashboard` + `useOrdersRealtime` (`25.21 kB`), `MotoDispatchPanel` (`19.13 kB`), `OperatorsAdminPanel` (`19.05 kB`), `DailyCashClosePanel` (`17.54 kB`), `OperatorLogin` (`7.21 kB`), `orderUtils` (`5.06 kB`), `OperatorAuthGuard` (`2.23 kB`).
   - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 12 migraciones (`001`–`012`), 14 tablas con RLS, 12 políticas RLS, publicación `supabase_realtime` sobre `public.pedidos`, índices únicos parciales `uq_cierres_caja_global_fecha` / `uq_cierres_caja_local_fecha` y bucket público `productos-fotos` verificados en producción.
 
 ---
 
 ## 2. Evolución Cronológica Reciente (Hitos Implementados)
 
-Desde la versión base inicial (`ba55de1`), el sistema incorporó 17 hitos/commits clave que resolvieron los bloqueantes productivos y elevaron la precisión operativa y geográfica:
+Desde la versión base inicial (`ba55de1`), el sistema incorporó 18 hitos/commits clave que resolvieron los bloqueantes productivos, elevaron la precisión operativa/geográfica y consolidaron el sistema de diseño:
 
 | Commit | Hito / Cambio Principal |
 |---|---|
@@ -54,7 +54,8 @@ Desde la versión base inicial (`ba55de1`), el sistema incorporó 17 hitos/commi
 | `688756a` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
 | `3b16c87` | **Cierre de los 4 ítems de Prioridad Alta (`012_cierres_caja_alcance_global.sql`):** eliminación de consultas `N+1` en `order_service` y `operations_service` (`select("*, pedido_items(*)")` / batch `.in_()`), separación de cierres de caja `GLOBAL` vs `LOCAL` con índices únicos parciales, compresión automática de fotos `<canvas>` (`<= 1200px`, WebP/JPEG `<= 1.2 MB`) en Bloque C, alineación de KPI `Facturación confirmada` con `CONFIRMED_CASH_STATES` y `ChunkErrorBoundary` en todos los `<Suspense>`. |
 | `ff917e7` | **Panel de Gestión de Operadores (`admin`):** dependencia `require_admin_operator` (`403` para no-admin), endpoints `/api/v1/admin/me` y CRUD `/api/v1/admin/operadores` con protección anti-auto-bloqueo y último admin activo, pestaña lazy `OperatorsAdminPanel.tsx` (`Alt+5`) y 6 tests nuevos en `test_operators_admin.py` (`70/70` tests). |
-| `08/12/2026` | **Polígono real OSM de Saladillo + Mapa interactivo Leaflet + `README.md`:** reemplazo del rectángulo aproximado por los 4 vértices reales de OpenStreetMap (Dellatorre, Lissalde, M. Ledesma y Arrospide), `perimetro_poligono` expuesto en `GeoCheckResponse`, componente lazy `SaladilloMapPicker.tsx` con pin arrastrable, clic en mapa y GPS en `AddressZoneChecker.tsx`, `README.md` reescrito al estado actual y `11` tests geográficos nuevos (`81/81` tests). |
+| `2dcb43a` | **Polígono real OSM de Saladillo + Mapa interactivo Leaflet + `README.md`:** reemplazo del rectángulo aproximado por los 4 vértices reales de OpenStreetMap (Dellatorre, Lissalde, M. Ledesma y Arrospide), `perimetro_poligono` expuesto en `GeoCheckResponse`, componente lazy `SaladilloMapPicker.tsx` con pin arrastrable, clic en mapa y GPS en `AddressZoneChecker.tsx`, `README.md` reescrito al estado actual y `11` tests geográficos nuevos (`81/81` tests). |
+| `09/12/2026` | **Rediseño integral UI/UX Pro Max (`/` y `/operaciones`) + Pre-Delivery Checklist:** tokens semánticos en `index.css` (`--lv-*`, `:focus-visible` AA, `prefers-reduced-motion`, `scroll-padding-bottom`, `cursor-pointer`, `tabular-nums`), refinamiento mobile-first de App Cliente (reloj Argentina visible, filtro explícito `Todas (3)`, flujo de checkout en 3 pasos, 4 medios de pago —Transferencia, Efectivo con vuelto, Mercado Pago y Débito— y contraste >= `4.5:1`), y refinamiento de alta densidad del Centro de Operaciones PC Windows (semántica visual por estado/comprobante, atajos `Alt+1`–`Alt+5` visibles, modal `Escape`/`role="dialog"`, cero emojis UI y code-splitting intacto). |
 
 ---
 
@@ -237,6 +238,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 ### 5.3 Frontend React (`d:\LAVIENESAYA\frontend\src\`)
 
 #### Infraestructura Compartida
+- `index.css` y `index.html`: tokens CSS del sistema de diseño **UI UX Pro Max** (`--lv-brand-*`, `--lv-customer-*`, `--lv-ops-*`, `--lv-focus-ring*`), foco visible global `:focus-visible` claro/oscuro (`.lv-dark-surface`), `scroll-padding-bottom` para evitar que la barra flotante tape controles enfocados, regla base `cursor: pointer`, utilidad `tabular-nums` y soporte estricto `@media (prefers-reduced-motion: reduce)`.
 - `App.tsx`: `BrowserRouter` con carga directa de `CustomerApp` en `/` (`*`) y carga diferida (`React.lazy` + `Suspense` envuelta en `ChunkErrorBoundary`) de `OperatorAuthGuard` para `/operaciones` y `/operaciones/*`.
 - `components/ChunkErrorBoundary.tsx`: `ErrorBoundary` dedicado a chunks diferidos tras redeploys en Vercel, con detección de `ChunkLoadError`, botón **"Recargar página"**, opción **"Reintentar"** y soporte de `resetKey`.
 - `lib/supabaseClient.ts`: cliente Supabase Auth singleton + `getSupabaseAccessToken()` con caché en memoria (`cachedAccessToken`) y sincronización automática del JWT hacia WebSockets (`supabase.realtime.setAuth()`); empaquetado en chunk separado (`supabaseClient-*.js`) que no se descarga en `/`.
@@ -245,40 +247,40 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 - `types/domain.ts`: interfaces TypeScript completas alineadas con los schemas FastAPI.
 
 #### App Cliente Mobile-First (`src/apps/customer/`)
-- `CustomerApp.tsx` (813 líneas):
-  - Header con logo oficial **La Vienesa YA!**, reloj de hora Argentina actualizado cada 30s y filtros por unidad (`Todos`, `Shop Shell`, `Panadería y Pastelería`, `Restobar`).
-  - Tarjetas de producto con **foto (`imagen_url`)** en miniatura `80x80` (`loading="lazy"`, ocultamiento elegante ante error), badge de `Cocina 23h`, bloqueo automático de ítems fuera de horario/cocina y controles táctiles `- / +`.
-  - Barra flotante inferior fija con resumen del carrito unificado (cantidad de ítems, unidades combinadas, envío y total estimado).
-  - Footer compacto de 2 líneas con enlace discreto *Acceso Operadores* (`/operaciones`) y crédito de autoría.
+- `CustomerApp.tsx`:
+  - Header editorial cálido sobre carbón `#171412` con localidad, **reloj en vivo hora Argentina (`HH:MM hs`)**, contador de unidades abiertas, logo oficial **La Vienesa YA!**, tarjetas interactivas de estado por unidad y filtros explícitos (`Todas (3)`, `Shop Shell`, `Panadería y Pastelería`, `Restobar`) con contador de productos disponibles.
+  - Tarjetas de producto con **foto (`imagen_url`)** en miniatura `80×80` (`loading="lazy"`), badge `Cocina 23h` sin wrap, bloqueo automático fuera de horario/cocina, controles táctiles `40×40px` (`- / +`) y subtotal en vivo por producto.
+  - Flujo guiado en 3 pasos en la vista de checkout (`1. Pedido` → `2. Envío` → `3. Pago`), barra flotante inferior fija con `safe-area-inset-bottom` y región accesible `role="status"` para cambios de carrito.
+  - Footer compacto de 2 líneas con contraste AA (`>= 4.5:1`), enlace discreto *Acceso Operadores* (`/operaciones`) y crédito de autoría.
 - `businessUnits.ts`: evaluación horaria local/API y construcción del catálogo unificado para las 3 unidades.
-- `UnifiedCartSection.tsx`: desglose del carrito agrupado por unidad de negocio con edición rápida de cantidades.
-- `AddressZoneChecker.tsx`: ingreso de dirección y referencias en Saladillo, botón **"Usar mi ubicación actual"** (`navigator.geolocation`), carga diferida (`React.lazy` + `Suspense` + `ChunkErrorBoundary`) del mapa interactivo `SaladilloMapPicker.tsx` con toggle mostrar/ocultar, badge claro de tarifa dentro/fuera de perímetro y selector rápido de respaldo.
-- `SaladilloMapPicker.tsx` *(chunk lazy `152.40 kB`)*: mapa Leaflet sobre OpenStreetMap con polígono esmeralda punteado sincronizado con el backend, pin SVG personalizado (`L.divIcon`) arrastrable y clicable, `flyTo` suave y limpieza segura para React `StrictMode`.
+- `UnifiedCartSection.tsx`: paso `1` con desglose agrupado por unidad de negocio (borde lateral semántico), `tabular-nums` y edición rápida de cantidades.
+- `AddressZoneChecker.tsx`: paso `2` con labels accesibles (`htmlFor`), botón **"Usar mi ubicación"** (`navigator.geolocation`), carga diferida (`React.lazy` + `Suspense` + `ChunkErrorBoundary`) del mapa interactivo `SaladilloMapPicker.tsx`, badge claro de tarifa dentro/fuera de perímetro y selector rápido de respaldo (`aria-pressed`).
+- `SaladilloMapPicker.tsx` *(chunk lazy `152.58 kB`)*: mapa Leaflet sobre OpenStreetMap con polígono esmeralda punteado sincronizado con el backend, pin SVG personalizado (`L.divIcon`) arrastrable y clicable, `flyTo` respetando `prefers-reduced-motion` y limpieza segura para React `StrictMode`.
 - `saladilloPerimeter.ts`: constantes sincronizadas del polígono `[lat, lng]` y helper Ray-Casting offline `pointInSaladilloPerimeter`.
-- `WhatsAppCheckout.tsx`: datos del cliente, selección de medio de pago (transferencia bancaria por defecto con cuenta única, Alias y CBU copiables; efectivo con cálculo de vuelto; Mercado Pago; débito), badge centrado de aviso de comprobante y botón `wa.me` hacia el WhatsApp del Centro de Operaciones con el pedido formateado.
+- `WhatsAppCheckout.tsx`: paso `3` con datos del cliente (`htmlFor`), selector visual de **4 medios de pago** (**Transferencia Bancaria** destacada por defecto con cuenta única, Alias y CBU copiables; **Efectivo** con cálculo de vuelto y alerta de monto insuficiente; **Mercado Pago** con Alias/CVU + comprobante; **Débito** con coordinación de posnet/link), resumen económico `tabular-nums`, badge de comprobante y botón `wa.me` AA (`bg-emerald-700`) sin emojis UI.
 
 #### Centro de Operaciones PC Windows (`src/apps/operator/`)
 - `OperatorAuthGuard.tsx`: guard de sesión de `/operaciones` contra Supabase Auth (`getSession()` + `onAuthStateChange`) con carga diferida (`React.lazy` + `Suspense`) independiente para `OperatorLogin` y `OperatorDashboard`.
-- `OperatorLogin.tsx`: pantalla de acceso exclusivo para operadores con email/contraseña, toggle de visibilidad de clave y mapeo de errores de Supabase Auth en español.
+- `OperatorLogin.tsx`: pantalla de acceso exclusivo para operadores sobre lienzo `#F3F1ED` con cabecera `#141210`, email/contraseña con foco AA, toggle de visibilidad de clave y mapeo de errores de Supabase Auth en español.
 - `useOrdersRealtime.ts`: hook dedicado de suscripción a Supabase Realtime (`postgres_changes` sobre `public.pedidos`), debounce `450ms` para colapsar `INSERT` + `UPDATE` inmediato + `pedido_items`, limpieza de canales (`removeChannel`) al desmontar/pausar/cerrar sesión, reconexión automática (`30s`) y resync por `visibilitychange`.
 - `OperatorDashboard.tsx`:
-  - Cabecera oscura de escritorio con logo, email del operador y botón *Cerrar sesión*, selector de unidad de negocio (`ALL` o local individual), indicador de estado Realtime (`En vivo` / `Conectando...` / `Respaldo (10s)` / `Pausado`), toggle `Auto-actualizar`, botón `Sonido ON/OFF` (doble tono `880 Hz → 1174.66 Hz` vía Web Audio API) y tarjeta pulsante `+{N} NUEVO` clicable.
+  - Cabecera oscura de alta densidad (`#141210`) con logo, email del operador y botón *Salir*, selector de unidad de negocio (`ALL` o local individual), indicador de estado Realtime (`En vivo` / `Conectando...` / `Respaldo (10s)` / `Pausado`), toggle `Auto-actualizar`, botón `Sonido ON/OFF` (doble tono `880 Hz → 1174.66 Hz` vía Web Audio API) y tarjeta `+{N} NUEVO` (`motion-safe:animate-pulse`).
   - Deduplicación de requests en vuelo (`inFlightRef` + `pendingRefreshRef` + `requestSeqRef`) y polling inteligente (`45s` de respaldo silencioso cuando Realtime está `En vivo`, `10s` automáticos si cae a `Respaldo`).
-  - 4 tarjetas de métricas rápidas del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación confirmada* alineada con `CONFIRMED_CASH_STATES` + subtítulo de monto sin confirmar) y navegación por 5 pestañas con atajos de teclado `Alt+1` / `Alt+2` / `Alt+3` / `Alt+4` / `Alt+5`, cargando cada módulo bajo demanda con `ChunkErrorBoundary` + `React.lazy` + `Suspense`. Pasa `selectedLocalId` (`ALL` o unidad) a `DailyCashClosePanel` para operar cierres `GLOBAL` o `LOCAL`.
-- `OrdersBoard.tsx` (594 líneas): bandeja densa con filtros por estado, buscador por `#pedido`/cliente/calle/teléfono, ítems agrupados por unidad para coordinar telefónicamente, selector de demora (`25/35/45/60` min) + envío WhatsApp, verificación de comprobante con nota editable (que al confirmar pasa el pedido a `confirmado`), avance rápido de estado y apertura de ajuste de stock.
-- `StockAdjustmentModal.tsx`: edición rápida por faltante de stock con recálculo en vivo y regeneración de resumen WhatsApp para avisar al cliente.
-- `MotoDispatchPanel.tsx` (739 líneas):
+  - 4 tarjetas KPI del turno (*Pedidos activos*, *Pend. comprobante*, *Entregados hoy*, *Facturación confirmada* con `tabular-nums` alineada con `CONFIRMED_CASH_STATES`) y navegación `tablist` de 5 pestañas con indicadores de atajo `Alt+1`–`Alt+5`, cargando cada módulo bajo demanda con `ChunkErrorBoundary` + `React.lazy` + `Suspense`. Pasa `selectedLocalId` (`ALL` o unidad) a `DailyCashClosePanel` para operar cierres `GLOBAL` o `LOCAL`.
+- `OrdersBoard.tsx`: bandeja densa con bordes laterales semánticos (alerta roja cuando falta comprobante de transferencia), filtros por estado con `aria-pressed`, buscador por `#pedido`/cliente/calle/teléfono, ítems agrupados por unidad para coordinar telefónicamente, selector de demora (`25/35/45/60` min) + envío WhatsApp AA, botón prioritario **Confirmar Comprobante** con nota editable (auto-confirma a `confirmado`), avance rápido de estado y apertura de ajuste de stock.
+- `StockAdjustmentModal.tsx`: diálogo accesible (`role="dialog"`, `aria-modal="true"`, cierre con `Escape`), grilla responsiva por ítem, recálculo en vivo y regeneración de resumen WhatsApp para avisar al cliente.
+- `MotoDispatchPanel.tsx`:
   - Filtra estrictamente pedidos listos para despacho (`confirmado` / `en_preparacion`) e informa cuántos pedidos siguen pendientes de verificación de comprobante.
   - Permite reordenar paradas, vista previa en vivo del circuito `1° Shop Shell → 2° Panadería → 3° Restobar → 4° Entregas en domicilio`, copia formateada para WhatsApp al repartidor e impresión limpia (`@media print`).
-- `DailyCashClosePanel.tsx` (626 líneas):
+- `DailyCashClosePanel.tsx`:
   - Contabiliza únicamente pedidos en estados confirmados (`confirmado`, `en_preparacion`, `en_ruta`, `entregado`) filtrados por fecha operativa Argentina.
-  - KPIs de entregados, facturación de productos, ingresos por envío, efectivo esperado vs real con diferencia en vivo, conciliación de transferencias verificadas vs pendientes, cierre de turno persistente y descarga CSV (con fallback local BOM UTF-8).
-- `AdminConfigCatalogPanel.tsx` (1732 líneas):
-  - **Bloque A:** edición en vivo de Alias, CBU, Titular, WhatsApp de operaciones y tarifas de envío dentro/fuera de perímetro.
+  - KPIs con `tabular-nums` de entregados, facturación de productos, ingresos por envío, efectivo esperado vs real con diferencia en vivo, conciliación de transferencias verificadas vs pendientes, cierre de turno persistente y descarga CSV (con fallback local BOM UTF-8).
+- `AdminConfigCatalogPanel.tsx`:
+  - **Bloque A:** edición en vivo de Alias, CBU, Titular, WhatsApp de operaciones y tarifas de envío dentro/fuera de perímetro (con labels accesibles y contraste AA).
   - **Bloque B:** edición de horarios de apertura, cierre, corte de cocina y estado activo por cada una de las 3 unidades.
   - **Bloque C:** gestor completo de catálogo por comercio con buscador, alta de productos, edición inline, activación/desactivación, eliminación y **carga directa de foto de producto** con validación y compresión automática previa en navegador (`prepareProductImageForUpload`, `<= 1200px` / `<= 1.2 MB` WebP/JPEG) antes de subir a Supabase Storage.
-- `OperatorsAdminPanel.tsx`: panel de gestión de operadores (`Alt+5`, exclusivo rol `admin`, cargado con `React.lazy`) con búsqueda, filtros (`Todos`/`Activos`/`Inactivos`), formulario de alta (`email`, `nombre`, `rol`, `user_id` opcional, `activo`), cambio rápido de rol, activación/desactivación, revocación con confirmación en 2 pasos, aviso de sincronización con `auth.users` y protecciones anti-auto-bloqueo en UI y backend.
-- `orderUtils.ts`: constantes de orden operativo, etiquetas de estados, agrupación por unidad y helpers de enlaces WhatsApp.
+- `OperatorsAdminPanel.tsx`: panel de gestión de operadores (`Alt+5`, exclusivo rol `admin`, cargado con `React.lazy`) con búsqueda, filtros (`Todos`/`Activos`/`Inactivos`), formulario de alta accesible (`email`, `nombre`, `rol`, `user_id` opcional, `activo`), cambio rápido de rol, activación/desactivación, revocación con confirmación en 2 pasos, aviso de sincronización con `auth.users` y protecciones anti-auto-bloqueo en UI y backend.
+- `orderUtils.ts`: constantes de orden operativo, metadatos semánticos de estados (`pillClass`, `dotClass`, `cardAccentClass`), agrupación por unidad y helpers de enlaces WhatsApp.
 
 ---
 

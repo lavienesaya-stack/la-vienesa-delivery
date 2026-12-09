@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   MessageCircle,
@@ -45,6 +45,17 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+
+  // Cerrar con Escape para ergonomía en PC Windows
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, saving]);
 
   const nuevoSubtotal = useMemo(
     () =>
@@ -105,38 +116,52 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="stock-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/65 p-3 sm:p-4 backdrop-blur-xs"
+    >
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-stone-300 bg-white shadow-2xl">
         {/* Cabecera */}
-        <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-              <AlertCircle className="h-5 w-5" />
+        <div className="flex items-start justify-between gap-3 border-b border-stone-200 bg-stone-50 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900">
+              <AlertCircle className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-stone-900">
+            <div className="min-w-0">
+              <h3
+                id="stock-modal-title"
+                className="text-base font-extrabold text-stone-950"
+              >
                 Edición Rápida por Falta de Stock — Pedido #{pedido.numero_pedido}
               </h3>
-              <p className="text-xs text-stone-500">
-                Cliente: <strong className="text-stone-700">{pedido.cliente_nombre}</strong> •{" "}
-                {pedido.cliente_whatsapp} • Total original:{" "}
-                <strong className="font-mono">{formatARS(pedido.total)}</strong>
+              <p className="text-xs text-stone-600">
+                Cliente: <strong className="text-stone-900">{pedido.cliente_nombre}</strong> ·{" "}
+                {pedido.cliente_whatsapp} · Total original:{" "}
+                <strong className="font-mono text-stone-900 tabular-nums">
+                  {formatARS(pedido.total)}
+                </strong>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-200 hover:text-stone-900"
+            aria-label="Cerrar modal de ajuste de stock"
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-stone-600 transition-colors hover:bg-stone-200 hover:text-stone-950"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Lista de ítems */}
-        <div className="flex-1 space-y-2.5 overflow-y-auto px-6 py-4">
+        <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4 sm:px-6">
           {errorMsg && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+            <div
+              role="alert"
+              className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900"
+            >
               {errorMsg}
             </div>
           )}
@@ -146,72 +171,78 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
             const unitMeta = UNIDADES_OPERATIVAS[resolveItemUnidadCodigo(item)];
             const isSinStock = qty === 0;
             const isAjustado = qty > 0 && qty < item.cantidad_pedida;
+            const itemName = cleanItemSnapshotName(item.nombre_snapshot);
 
             return (
               <div
                 key={item.id}
-                className={`rounded-xl border p-3 transition ${
+                className={`rounded-xl border p-3 transition-colors ${
                   isSinStock
-                    ? "border-red-200 bg-red-50/60"
+                    ? "border-red-300 bg-red-50/70"
                     : isAjustado
-                      ? "border-amber-300 bg-amber-50/50"
+                      ? "border-amber-400 bg-amber-50/60"
                       : "border-stone-200 bg-white"
                 }`}
               >
-                <div className="grid grid-cols-12 items-center gap-3">
-                  <div className="col-span-5">
-                    <div className="mb-1 flex items-center gap-1.5">
+                <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-12">
+                  <div className="md:col-span-5">
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${unitMeta.badgeClass}`}
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${unitMeta.badgeClass}`}
                       >
-                        <span className={`h-1.5 w-1.5 rounded-full ${unitMeta.dotClass}`} />
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${unitMeta.dotClass}`}
+                        />
                         {unitMeta.nombre}
                       </span>
                       {isSinStock && (
-                        <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        <span className="whitespace-nowrap rounded bg-red-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
                           SIN STOCK
                         </span>
                       )}
                       {isAjustado && (
-                        <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-stone-950">
+                        <span className="whitespace-nowrap rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-stone-950">
                           AJUSTADO
                         </span>
                       )}
                     </div>
                     <p
                       className={`text-sm font-bold ${
-                        isSinStock ? "text-red-800 line-through" : "text-stone-900"
+                        isSinStock ? "text-red-900 line-through" : "text-stone-950"
                       }`}
                     >
-                      {cleanItemSnapshotName(item.nombre_snapshot)}
+                      {itemName}
                     </p>
-                    <p className="text-xs text-stone-500">
+                    <p className="text-xs text-stone-600 tabular-nums">
                       Pedido original: <strong>{item.cantidad_pedida} u.</strong> ×{" "}
                       <span className="font-mono">{formatARS(item.precio_unitario)}</span> ={" "}
-                      <strong className="font-mono text-stone-800">
+                      <strong className="font-mono text-stone-900">
                         {formatARS(qty * item.precio_unitario)}
                       </strong>
                     </p>
                   </div>
 
                   {/* Controles +/- y Quitar */}
-                  <div className="col-span-4 flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 md:col-span-4">
                     <button
                       type="button"
+                      aria-label={`Restar 1 a ${itemName}`}
                       onClick={() =>
                         setQuantities((prev) => ({
                           ...prev,
                           [item.id]: Math.max(0, qty - 1),
                         }))
                       }
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-800 transition-colors hover:bg-stone-100"
                       title="Restar 1"
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
 
                     <input
                       type="number"
+                      aria-label={`Cantidad final de ${itemName}`}
                       min={0}
                       max={item.cantidad_pedida}
                       value={qty}
@@ -224,30 +255,31 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
                           ),
                         }))
                       }
-                      className="h-8 w-14 rounded-lg border border-stone-300 bg-white px-2 text-center font-mono text-sm font-bold text-stone-900"
+                      className="h-8 w-14 rounded-lg border border-stone-300 bg-white px-2 text-center font-mono text-sm font-bold text-stone-950 tabular-nums"
                     />
 
                     <button
                       type="button"
+                      aria-label={`Sumar 1 a ${itemName}`}
                       onClick={() =>
                         setQuantities((prev) => ({
                           ...prev,
                           [item.id]: Math.min(item.cantidad_pedida, qty + 1),
                         }))
                       }
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-800 transition-colors hover:bg-stone-100"
                       title="Sumar 1"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
 
                     {qty > 0 ? (
                       <button
                         type="button"
                         onClick={() => setQuantities((prev) => ({ ...prev, [item.id]: 0 }))}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-red-100 px-2.5 text-xs font-bold text-red-700 hover:bg-red-200"
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-2.5 text-xs font-bold text-red-900 transition-colors hover:bg-red-100"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Quitar
                       </button>
                     ) : (
@@ -259,24 +291,25 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
                             [item.id]: item.cantidad_pedida,
                           }))
                         }
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-stone-200 px-2.5 text-xs font-bold text-stone-800 hover:bg-stone-300"
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-stone-300 bg-stone-200 px-2.5 text-xs font-bold text-stone-900 transition-colors hover:bg-stone-300"
                       >
-                        <RotateCcw className="h-3.5 w-3.5" />
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Restaurar
                       </button>
                     )}
                   </div>
 
                   {/* Motivo del ajuste */}
-                  <div className="col-span-3 space-y-1">
+                  <div className="space-y-1.5 md:col-span-3">
                     <input
                       type="text"
+                      aria-label={`Motivo del ajuste para ${itemName}`}
                       value={motivos[item.id] || ""}
                       onChange={(e) =>
                         setMotivos((prev) => ({ ...prev, [item.id]: e.target.value }))
                       }
                       placeholder="Motivo del ajuste"
-                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 placeholder:text-stone-500"
                     />
                     <div className="flex flex-wrap gap-1">
                       {MOTIVO_PRESETS.map((preset) => (
@@ -286,7 +319,7 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
                           onClick={() =>
                             setMotivos((prev) => ({ ...prev, [item.id]: preset }))
                           }
-                          className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600 hover:bg-stone-200"
+                          className="cursor-pointer rounded border border-stone-200 bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 transition-colors hover:bg-stone-200"
                         >
                           {preset.split(" ").slice(0, 2).join(" ")}
                         </button>
@@ -303,14 +336,15 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
             <button
               type="button"
               onClick={() => setShowPreview((v) => !v)}
-              className="text-xs font-semibold text-emerald-700 underline hover:text-emerald-900"
+              aria-expanded={showPreview}
+              className="cursor-pointer text-xs font-bold text-emerald-800 underline underline-offset-2 transition-colors hover:text-emerald-950"
             >
               {showPreview
                 ? "Ocultar vista previa de mensaje WhatsApp"
                 : "Ver vista previa del aviso actualizado para WhatsApp"}
             </button>
             {showPreview && (
-              <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 font-sans text-xs text-stone-800">
+              <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-emerald-300 bg-emerald-50/80 p-3 font-sans text-xs text-stone-900">
                 {liveWhatsAppText}
               </pre>
             )}
@@ -318,33 +352,33 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
         </div>
 
         {/* Resumen financiero recalculado + Acciones */}
-        <div className="border-t border-stone-200 bg-stone-50 px-6 py-4">
+        <div className="border-t border-stone-200 bg-stone-50 px-5 py-4 sm:px-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3">
-            <div className="flex flex-wrap items-center gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
               <div>
-                <span className="text-stone-500">Subtotal productos: </span>
-                <strong className="font-mono text-sm text-stone-900">
+                <span className="text-stone-600">Subtotal productos: </span>
+                <strong className="font-mono text-sm text-stone-950">
                   {formatARS(nuevoSubtotal)}
                 </strong>
               </div>
               <div>
-                <span className="text-stone-500">Envío: </span>
-                <strong className="font-mono text-sm text-stone-900">
+                <span className="text-stone-600">Envío: </span>
+                <strong className="font-mono text-sm text-stone-950">
                   {formatARS(pedido.costo_envio)}
                 </strong>
               </div>
               {pedido.descuento > 0 && (
                 <div>
-                  <span className="text-stone-500">Desc.: </span>
-                  <strong className="font-mono text-sm text-stone-900">
+                  <span className="text-stone-600">Desc.: </span>
+                  <strong className="font-mono text-sm text-stone-950">
                     -{formatARS(pedido.descuento)}
                   </strong>
                 </div>
               )}
               {pedido.metodo_pago === "efectivo" && pedido.paga_con != null && (
                 <div>
-                  <span className="text-stone-500">Nuevo vuelto: </span>
-                  <strong className="font-mono text-sm text-emerald-700">
+                  <span className="text-stone-600">Nuevo vuelto: </span>
+                  <strong className="font-mono text-sm text-emerald-800">
                     {formatARS(nuevoVuelto)}
                   </strong>
                 </div>
@@ -353,17 +387,17 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
 
             <div className="flex items-center gap-3">
               {diferenciaTotal !== 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-900">
+                <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-xs font-extrabold text-amber-950 tabular-nums">
                   {diferenciaTotal < 0
                     ? `-${formatARS(Math.abs(diferenciaTotal))}`
                     : `+${formatARS(diferenciaTotal)}`}
                 </span>
               )}
               <div className="text-right">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-600">
                   Nuevo Total
                 </span>
-                <span className="font-mono text-lg font-extrabold text-stone-900">
+                <span className="font-mono text-lg font-extrabold text-stone-950 tabular-nums">
                   {formatARS(nuevoTotal)}
                 </span>
               </div>
@@ -375,17 +409,17 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
               href={buildWhatsAppLink(pedido.cliente_whatsapp, liveWhatsAppText)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-700/40 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition-colors hover:bg-emerald-100"
             >
-              <MessageCircle className="h-4 w-4" />
+              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               Solo abrir aviso WhatsApp
             </a>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                className="cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-800 transition-colors hover:bg-stone-100"
               >
                 Cancelar
               </button>
@@ -393,7 +427,7 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
                 type="button"
                 disabled={saving}
                 onClick={() => handleSubmit(false)}
-                className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-800 disabled:opacity-50"
+                className="cursor-pointer rounded-xl bg-[#141210] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? "Guardando..." : "Aplicar Ajuste"}
               </button>
@@ -401,9 +435,9 @@ export function StockAdjustmentModal({ pedido, onClose, onSave }: Props) {
                 type="button"
                 disabled={saving}
                 onClick={() => handleSubmit(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <MessageCircle className="h-4 w-4" />
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {saving ? "Guardando..." : "Aplicar y Avisar por WhatsApp"}
               </button>
             </div>

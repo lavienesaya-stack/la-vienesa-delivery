@@ -109,16 +109,16 @@ export class ChunkErrorBoundary extends Component<
           <button
             type="button"
             onClick={this.handleReload}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-stone-950 px-4 py-2 text-xs font-extrabold text-amber-400 shadow-sm transition hover:bg-stone-800"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#141210] px-4 py-2 text-xs font-extrabold text-amber-300 shadow-sm transition-colors hover:bg-stone-800"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Recargar página
           </button>
           {!isChunkError && (
             <button
               type="button"
               onClick={this.handleRetry}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-100"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-800 transition-colors hover:bg-stone-100"
             >
               Reintentar
             </button>

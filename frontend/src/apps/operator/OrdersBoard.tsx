@@ -163,27 +163,34 @@ export function OrdersBoard({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {/* Barra superior de filtros por estado + buscador */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-sm">
+        <div
+          role="group"
+          aria-label="Filtrar pedidos por estado"
+          className="flex flex-wrap items-center gap-1.5"
+        >
           {FILTROS_ESTADO.map((f) => {
             const active = estadoFiltro === f.id;
             return (
               <button
                 key={f.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setEstadoFiltro(f.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
                   active
-                    ? "border-stone-900 bg-stone-900 text-white shadow-sm"
-                    : "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                    ? "border-stone-950 bg-[#141210] text-white shadow-sm"
+                    : "border-stone-200 bg-stone-50 text-stone-800 hover:border-stone-300 hover:bg-stone-100"
                 }`}
               >
                 <span>{f.label}</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
-                    active ? "bg-amber-500 text-stone-950" : "bg-stone-200 text-stone-700"
+                  className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    active
+                      ? "bg-amber-400 text-stone-950"
+                      : "bg-stone-200 text-stone-800"
                   }`}
                 >
                   {countsByStatus[f.id]}
@@ -193,15 +200,22 @@ export function OrdersBoard({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative min-w-[200px] flex-1 sm:w-64 sm:flex-none">
+            <label htmlFor="orders-search" className="sr-only">
+              Buscar pedido por número, cliente, calle o teléfono
+            </label>
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-500"
+              aria-hidden="true"
+            />
             <input
+              id="orders-search"
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Buscar #pedido, cliente o calle..."
-              className="w-60 rounded-xl border border-stone-300 bg-stone-50 py-1.5 pl-8 pr-3 text-xs focus:border-amber-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-stone-300 bg-stone-50 py-1.5 pl-8 pr-3 text-xs font-medium text-stone-900 placeholder:text-stone-500 transition-colors focus:border-amber-700 focus:bg-white"
             />
           </div>
 
@@ -209,24 +223,30 @@ export function OrdersBoard({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
             Actualizar
           </button>
         </div>
       </div>
 
       {actionError && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-800">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-900"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
           <span>{actionError}</span>
         </div>
       )}
 
       {/* Lista densa de pedidos para PC Windows */}
       {filteredPedidos.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-stone-300 bg-white py-12 text-center text-sm text-stone-500">
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white py-12 text-center text-sm font-medium text-stone-600">
           No hay pedidos que coincidan con el filtro seleccionado.
         </div>
       ) : (
@@ -238,6 +258,8 @@ export function OrdersBoard({
             const demoraActual = pedido.demora_estimada_min ?? 35;
             const isTransferencia = pedido.metodo_pago === "transferencia";
             const compVerificado = Boolean(pedido.comprobante_verificado);
+            const pendingReceiptAlert =
+              isTransferencia && !compVerificado && pedido.estado !== "cancelado";
             const quickNext = NEXT_STATUS_ACTION[pedido.estado];
             const isBusy = busyId === pedido.id;
 
@@ -254,49 +276,56 @@ export function OrdersBoard({
             return (
               <article
                 key={pedido.id}
-                className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
-                  isTransferencia && !compVerificado && pedido.estado !== "cancelado"
-                    ? "border-amber-300 ring-1 ring-amber-200/70"
-                    : "border-stone-200"
+                className={`rounded-2xl border border-l-4 bg-white p-4 shadow-sm transition-colors ${
+                  pendingReceiptAlert
+                    ? "border-red-200 border-l-red-600 ring-1 ring-red-200/70"
+                    : `border-stone-200/90 ${estadoMeta.cardAccentClass}`
                 }`}
               >
                 {/* Fila superior: Identificación, cliente, comprobante, estado y total */}
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-xl bg-stone-900 px-2.5 py-1 font-mono text-sm font-extrabold text-amber-400">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200/80 pb-3">
+                  <div className="flex min-w-0 flex-wrap items-start gap-3">
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="rounded-xl bg-[#141210] px-2.5 py-1 font-mono text-sm font-extrabold text-amber-300 tabular-nums">
                         #{pedido.numero_pedido}
                       </span>
                       <span
-                        className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-bold ${estadoMeta.pillClass}`}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-bold ${estadoMeta.pillClass}`}
                       >
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${estadoMeta.dotClass}`}
+                        />
                         {estadoMeta.label}
                       </span>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-extrabold text-stone-900">
+                        <h3 className="text-sm font-extrabold text-stone-950">
                           {pedido.cliente_nombre}
                         </h3>
-                        <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-stone-700">
-                          <Phone className="h-3 w-3 text-stone-500" />
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-stone-200 bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-stone-800">
+                          <Phone className="h-3 w-3 text-stone-600" aria-hidden="true" />
                           {pedido.cliente_whatsapp}
                         </span>
                       </div>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-stone-600">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                        <span className="font-semibold text-stone-800">
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-700">
+                        <MapPin
+                          className="h-3.5 w-3.5 shrink-0 text-stone-500"
+                          aria-hidden="true"
+                        />
+                        <span className="font-bold text-stone-900">
                           {pedido.direccion_entrega}
                         </span>
                         {pedido.referencias && (
-                          <span className="text-stone-500">• Ref: {pedido.referencias}</span>
+                          <span className="text-stone-600">· Ref: {pedido.referencias}</span>
                         )}
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${
                             pedido.es_dentro_perimetro
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-900"
+                              ? "bg-emerald-100 text-emerald-900"
+                              : "bg-amber-100 text-amber-950"
                           }`}
                         >
                           {pedido.es_dentro_perimetro
@@ -308,30 +337,36 @@ export function OrdersBoard({
                   </div>
 
                   {/* Derecha: Medio de pago + Comprobante + Total */}
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     {isTransferencia ? (
                       <div className="flex flex-col items-end gap-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
                               handleToggleComprobante(pedido, !compVerificado)
                             }
-                            title="Confirmar recepción del comprobante (habilita Control de Caja y Comanda Moto)"
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                            title="Confirmar recepción del comprobante (pasa automáticamente a confirmado y habilita Caja y Comanda Moto)"
+                            className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                               compVerificado
-                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                : "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                                : "border-red-700 bg-red-700 text-white shadow-sm hover:bg-red-800"
                             }`}
                           >
                             {compVerificado ? (
-                              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                              <ShieldCheck
+                                className="h-4 w-4 shrink-0 text-emerald-700"
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <ShieldAlert className="h-4 w-4 text-red-600" />
+                              <ShieldAlert
+                                className="h-4 w-4 shrink-0 text-white"
+                                aria-hidden="true"
+                              />
                             )}
                             {compVerificado
-                              ? "Comprobante Confirmado"
+                              ? "Comprobante OK"
                               : "Confirmar Comprobante"}
                           </button>
 
@@ -347,36 +382,36 @@ export function OrdersBoard({
                                   prev[pedido.id] ?? pedido.comprobante_nota ?? "",
                               }));
                             }}
-                            className="rounded-lg border border-stone-200 px-2 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-100"
+                            className="cursor-pointer rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 transition-colors hover:bg-stone-100"
                           >
                             Nota
                           </button>
                         </div>
                         {pedido.comprobante_nota && editingNoteId !== pedido.id && (
-                          <span className="text-[11px] text-stone-500">
+                          <span className="text-[11px] font-medium text-stone-600">
                             Ref. comp: {pedido.comprobante_nota}
                           </span>
                         )}
                       </div>
                     ) : (
                       <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-right text-xs">
-                        <span className="font-bold uppercase text-stone-800">
+                        <span className="font-extrabold uppercase text-stone-900">
                           {pedido.metodo_pago}
                         </span>
                         {pedido.metodo_pago === "efectivo" && pedido.paga_con != null && (
-                          <p className="font-mono text-[11px] text-stone-500">
-                            Paga {formatARS(pedido.paga_con)} • Vuelto{" "}
+                          <p className="font-mono text-[11px] font-semibold text-stone-700 tabular-nums">
+                            Paga {formatARS(pedido.paga_con)} · Vuelto{" "}
                             {formatARS(pedido.vuelto)}
                           </p>
                         )}
                       </div>
                     )}
 
-                    <div className="rounded-xl bg-stone-900 px-3.5 py-1.5 text-right text-white">
-                      <span className="block text-[10px] uppercase tracking-wider text-stone-400">
+                    <div className="rounded-xl bg-[#141210] px-3.5 py-1.5 text-right text-white">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-300 tabular-nums">
                         Total (Envío {formatARS(pedido.costo_envio)})
                       </span>
-                      <span className="font-mono text-base font-extrabold text-amber-300">
+                      <span className="font-mono text-base font-extrabold text-amber-300 tabular-nums">
                         {formatARS(pedido.total)}
                       </span>
                     </div>
@@ -385,8 +420,15 @@ export function OrdersBoard({
 
                 {/* Editor inline de nota de comprobante */}
                 {editingNoteId === pedido.id && isTransferencia && (
-                  <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 p-2">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-stone-300 bg-stone-50 p-2.5">
+                    <label
+                      htmlFor={`nota-comp-${pedido.id}`}
+                      className="sr-only"
+                    >
+                      Nota del comprobante para pedido #{pedido.numero_pedido}
+                    </label>
                     <input
+                      id={`nota-comp-${pedido.id}`}
                       type="text"
                       value={noteDrafts[pedido.id] ?? ""}
                       onChange={(e) =>
@@ -396,7 +438,7 @@ export function OrdersBoard({
                         }))
                       }
                       placeholder="Ej: Transferencia MP #4821 de Sofía, acreditada"
-                      className="flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs"
+                      className="min-w-[200px] flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 placeholder:text-stone-500"
                     />
                     <button
                       type="button"
@@ -408,9 +450,9 @@ export function OrdersBoard({
                           noteDrafts[pedido.id] ?? ""
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                      className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Guardar y Verificar
                     </button>
                   </div>
@@ -427,18 +469,18 @@ export function OrdersBoard({
                     return (
                       <div
                         key={unidad.codigo}
-                        className={`rounded-xl border border-stone-200 border-l-4 bg-stone-50/60 p-2.5 ${unidad.borderClass}`}
+                        className={`rounded-xl border border-stone-200 border-l-4 bg-stone-50/75 p-2.5 ${unidad.borderClass}`}
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-stone-200/80 pb-1">
-                          <div>
-                            <p className="text-xs font-extrabold text-stone-900">
+                        <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-stone-200 pb-1">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-extrabold text-stone-950">
                               {unidad.nombre}
                             </p>
-                            <p className="text-[10px] text-stone-500">
+                            <p className="truncate text-[11px] text-stone-600">
                               {unidad.direccion}
                             </p>
                           </div>
-                          <span className="font-mono text-xs font-bold text-stone-700">
+                          <span className="shrink-0 font-mono text-xs font-extrabold text-stone-900 tabular-nums">
                             {formatARS(unitSubtotal)}
                           </span>
                         </div>
@@ -450,22 +492,24 @@ export function OrdersBoard({
                               className="flex items-start justify-between gap-2"
                             >
                               {it.estado_item === "sin_stock" ? (
-                                <span className="text-red-600 line-through">
+                                <span className="font-medium text-red-700 line-through">
                                   {it.cantidad_pedida}x{" "}
                                   {cleanItemSnapshotName(it.nombre_snapshot)}
                                 </span>
                               ) : (
-                                <span className="text-stone-800">
-                                  <strong className="font-mono">{it.cantidad_final}x</strong>{" "}
+                                <span className="text-stone-900">
+                                  <strong className="font-mono font-extrabold tabular-nums">
+                                    {it.cantidad_final}x
+                                  </strong>{" "}
                                   {cleanItemSnapshotName(it.nombre_snapshot)}
                                   {it.estado_item === "ajustado" && (
-                                    <span className="ml-1 rounded bg-amber-200 px-1 text-[10px] font-bold text-amber-950">
+                                    <span className="ml-1 inline-block whitespace-nowrap rounded bg-amber-200 px-1 text-[10px] font-bold text-amber-950">
                                       (antes {it.cantidad_pedida})
                                     </span>
                                   )}
                                 </span>
                               )}
-                              <span className="shrink-0 font-mono text-[11px] text-stone-500">
+                              <span className="shrink-0 font-mono text-[11px] font-semibold text-stone-700 tabular-nums">
                                 {formatARS(it.subtotal_item)}
                               </span>
                             </li>
@@ -477,20 +521,24 @@ export function OrdersBoard({
                 </div>
 
                 {pedido.observaciones && (
-                  <p className="mt-2.5 rounded-lg bg-amber-50/70 px-3 py-1.5 text-xs text-amber-950">
+                  <p className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
                     <strong>Observaciones cliente:</strong> {pedido.observaciones}
                   </p>
                 )}
 
                 {/* Barra de acciones operativas: Demora + WA Demora + Estado + Editar Stock */}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-200/80 pt-3">
                   {/* Selector rápido de demora estimada + WhatsApp directo demora */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-stone-600">
-                      <Clock className="h-3.5 w-3.5 text-amber-600" />
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-stone-700">
+                      <Clock className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
                       Demora:
                     </span>
-                    <div className="inline-flex rounded-xl border border-stone-200 bg-stone-50 p-0.5">
+                    <div
+                      role="group"
+                      aria-label={`Demora estimada para pedido #${pedido.numero_pedido}`}
+                      className="inline-flex rounded-xl border border-stone-300 bg-stone-50 p-0.5"
+                    >
                       {DEMORAS_DISPONIBLES.map((min) => {
                         const selected = demoraActual === min;
                         return (
@@ -498,13 +546,14 @@ export function OrdersBoard({
                             key={min}
                             type="button"
                             disabled={isBusy}
+                            aria-pressed={selected}
                             onClick={() =>
                               handleStatusChange(pedido, pedido.estado, min)
                             }
-                            className={`rounded-lg px-2.5 py-1 font-mono text-xs font-bold transition ${
+                            className={`cursor-pointer rounded-lg px-2.5 py-1 font-mono text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                               selected
-                                ? "bg-amber-500 text-stone-950 shadow-xs"
-                                : "text-stone-600 hover:bg-stone-200/70"
+                                ? "bg-amber-400 text-stone-950 shadow-xs"
+                                : "text-stone-700 hover:bg-stone-200/80"
                             }`}
                           >
                             {min}m
@@ -517,10 +566,10 @@ export function OrdersBoard({
                       href={waDelayUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                      className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-800"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Avisar Demora ({demoraActual}m) por WA
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Avisar Demora ({demoraActual}m)
                     </a>
                   </div>
 
@@ -533,7 +582,7 @@ export function OrdersBoard({
                         handleStatusChange(pedido, e.target.value as EstadoPedido)
                       }
                       aria-label={`Cambiar estado de pedido #${pedido.numero_pedido}`}
-                      className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-800 focus:border-amber-500 focus:outline-none"
+                      className="cursor-pointer rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-900 transition-colors hover:border-stone-400 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <option value="pendiente">Pendiente</option>
                       <option value="confirmado">Confirmado</option>
@@ -549,7 +598,7 @@ export function OrdersBoard({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleStatusChange(pedido, quickNext.next)}
-                        className="rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-stone-800 disabled:opacity-50"
+                        className="cursor-pointer whitespace-nowrap rounded-xl bg-[#141210] px-3 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {quickNext.label}
                       </button>
@@ -558,9 +607,9 @@ export function OrdersBoard({
                     <button
                       type="button"
                       onClick={() => setEditingOrder(pedido)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-950 transition hover:bg-amber-100"
+                      className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-950 transition-colors hover:bg-amber-100"
                     >
-                      <Edit3 className="h-3.5 w-3.5" />
+                      <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       Editar Stock
                     </button>
 
@@ -568,10 +617,10 @@ export function OrdersBoard({
                       href={waSummaryUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                      className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl border border-emerald-700/40 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 transition-colors hover:bg-emerald-100"
                       title="Enviar resumen completo por WhatsApp"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" />
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       Resumen WA
                     </a>
                   </div>
