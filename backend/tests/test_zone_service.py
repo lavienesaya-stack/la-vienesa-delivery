@@ -1,7 +1,13 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from app.core.config import settings
-from app.services.zone_service import evaluate_delivery_zone
+from app.services.zone_service import (
+    SALADILLO_PERIMETER_POLYGON,
+    evaluate_delivery_zone,
+    get_saladillo_perimeter_latlng,
+)
 
 
 def test_inside_saladillo_perimeter():
@@ -10,8 +16,63 @@ def test_inside_saladillo_perimeter():
     assert res.es_dentro_perimetro is True
     assert res.zona_codigo == "PERIMETRO_SALADILLO"
     assert res.costo_envio == 1500.0
+    assert res.tarifa_estandar == 1500.0
     assert res.recargo_fuera_perimetro == 0.0
     assert res.fuente_geocodificacion == "coordenadas_manuales"
+    assert res.perimetro_poligono == get_saladillo_perimeter_latlng()
+    assert len(res.perimetro_poligono) == len(SALADILLO_PERIMETER_POLYGON)
+
+
+@pytest.mark.parametrize(
+    "label,lat,lng",
+    [
+        ("Centro Plaza 25 de Mayo", -35.6376, -59.7786),
+        ("Restobar Moreno y Mitre", -35.6378, -59.7785),
+        ("Panaderia Av. Moreno 3100", -35.6392, -59.7811),
+        ("Shop Shell Ruta 205 y Pereyra", -35.6475, -59.7910),
+        ("Sector Norte interno (cerca de Dellatorre y Lissalde)", -35.6220, -59.7700),
+        ("Sector Este interno (cerca de Ledesma y Lissalde)", -35.6320, -59.7600),
+    ],
+)
+def test_real_points_inside_saladillo_polygon(label: str, lat: float, lng: float):
+    res = evaluate_delivery_zone(lat=lat, lng=lng)
+    assert res.es_dentro_perimetro is True, f"Se esperaba DENTRO para {label}"
+    assert res.zona_codigo == "PERIMETRO_SALADILLO"
+
+
+@pytest.mark.parametrize(
+    "borde,lat,lng",
+    [
+        ("Afuera borde Noroeste (más allá de Av. Juan Carlos Dellatorre)", -35.6200, -59.7950),
+        ("Afuera borde Noreste (más allá de Tomás Lissalde)", -35.6120, -59.7500),
+        ("Afuera borde Sureste (más allá de Av. Máximo Ledesma)", -35.6500, -59.7600),
+        ("Afuera borde Suroeste (más allá de Carlos Arrospide)", -35.6600, -59.8050),
+    ],
+)
+def test_outside_each_of_four_saladillo_borders(borde: str, lat: float, lng: float):
+    res = evaluate_delivery_zone(lat=lat, lng=lng)
+    assert res.es_dentro_perimetro is False, f"Se esperaba FUERA para {borde}"
+    assert res.zona_codigo == "FUERA_PERIMETRO"
+    assert res.recargo_fuera_perimetro == 1000.0
+    assert res.costo_envio == 2500.0
+
+
+def test_explicit_pin_coords_not_overwritten_by_text_address():
+    """
+    Si el cliente escribe una calle céntrica pero arrastra el pin afuera de Arrospide,
+    Ray-Casting debe evaluar las coordenadas exactas del pin sin pisarlas con geocodificación.
+    """
+    res = evaluate_delivery_zone(
+        lat=-35.6620,
+        lng=-59.8020,
+        direccion="Av. Rivadavia 2850, Saladillo",
+        forzar_geocodificacion=False,
+    )
+    assert res.fuente_geocodificacion == "coordenadas_manuales"
+    assert res.lat == -35.6620
+    assert res.lng == -59.8020
+    assert res.es_dentro_perimetro is False
+    assert res.costo_envio == 2500.0
 
 
 def test_outside_saladillo_perimeter():

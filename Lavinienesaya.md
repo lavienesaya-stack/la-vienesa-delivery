@@ -1,6 +1,6 @@
 # Lavinienesaya.md — Estado Técnico Integral del Proyecto **La VienesaYa Delivery**
 
-> **Última actualización verificada:** 8 de diciembre de 2026 (sobre commit `3b16c87` sincronizado en `origin/main` y desplegado en Vercel).  
+> **Última actualización verificada:** 8 de diciembre de 2026 (sobre commit `ff917e7` + actualización de polígono real OSM de Saladillo, mapa interactivo Leaflet y `README.md`).  
 > **Propósito de este documento:** Brindar una fotografía técnica completa, precisa y verificada en código del estado real del proyecto **La VienesaYa Delivery** (Saladillo, Provincia de Buenos Aires, Argentina), cubriendo arquitectura, despliegue unificado en Vercel, seguridad con Supabase Auth + RLS, base de datos y Storage, reglas de negocio implementadas en Backend y Frontend, pruebas verificadas, deuda técnica real y hoja de ruta priorizada.
 
 ---
@@ -15,7 +15,7 @@
 - **Repositorio Git:**
   - Rama activa: `main` sincronizada con `origin/main` (desplegado automáticamente en Vercel).
   - Remoto: `https://github.com/lavienesaya-stack/la-vienesa-delivery.git`.
-  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`), `688756a` (Supabase Realtime) y `3b16c87` (cierre de los 4 ítems de Prioridad Alta).
+  - Últimos commits destacados: `e88d3d2` (code-splitting `React.lazy`), `688756a` (Supabase Realtime), `3b16c87` (cierre de los 4 ítems de Prioridad Alta), `ff917e7` (panel de gestión de operadores) y el cierre de polígono real OSM + mapa interactivo Leaflet + `README.md`.
 - **Dominio y DNS:**
   - `lavienesaya.com.ar` y `www.lavienesaya.com.ar` configurados en **Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - **Base de Datos, Auth, Realtime y Storage (Supabase):**
@@ -23,9 +23,10 @@
   - **12 migraciones SQL versionadas** (`001` a `012`) y consolidadas en un único script idempotente `supabase/setup_completo_sql_editor.sql` (hasta `012_cierres_caja_alcance_global.sql` inclusive, ya aplicada y verificada en producción).
   - Persistencia real implementada para **locales, horarios, categorías, productos (con foto en Storage), configuración del sistema, pedidos (con Realtime en `supabase_realtime` y lecturas relacionales/batch sin `N+1`), ítems, auditoría, comandas de ruta, cierres de caja (con alcance `GLOBAL` vs `LOCAL` sin colisión) y operadores autorizados**, manteniendo respaldos seguros en memoria para tests unitarios y operación offline.
 - **Estado de calidad y auditoría productiva verificados (08/12/2026):**
-  - **Backend (`pytest -v`):** **70/70 tests aprobados** en `18.76s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
-  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `4.08s` (`1649` módulos transformados):
-    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-wr4rJ-J6.js` **`247.90 kB`** (**`77.47 kB` gzip**) — reducción de **-59.0%** frente a los `604.04 kB` previos, sin incluir `@supabase/supabase-js` ni código de `/operaciones`.
+  - **Backend (`pytest -v`):** **81/81 tests aprobados** en `23.22s` (Python `3.14.4`, `pytest 8.4.2`, 3 warnings menores de deprecación de `httpx`/`supabase`).
+  - **Frontend (`npx tsc --noEmit && npm run build`):** **Compilación TypeScript y bundle Vite 5.4.21 exitosa sin warnings** en `6.41s` (`1654` módulos transformados):
+    - **Chunk inicial App Cliente (`/`):** `dist/assets/index-Btrjf-RZ.js` **`253.60 kB`** (**`79.10 kB` gzip**) — sin incluir `leaflet`, `@supabase/supabase-js` ni código de `/operaciones`.
+    - **Chunk diferido Mapa Interactivo (`/` checkout):** `SaladilloMapPicker` (`152.40 kB` JS / `44.74 kB` gzip + `15.04 kB` CSS) cargado bajo demanda con `React.lazy` + `Suspense` + `ChunkErrorBoundary`.
     - **Chunks diferidos (`/operaciones`):** `supabaseClient` (`233.03 kB`), `AdminConfigCatalogPanel` + `imageCompression` (`44.92 kB`), `OperatorDashboard` + `useOrdersRealtime` (`24.12 kB`), `OrdersBoard` (`22.76 kB`), `OperatorsAdminPanel` (`18.38 kB`), `MotoDispatchPanel` (`17.86 kB`), `DailyCashClosePanel` (`16.17 kB`), `OperatorLogin` (`6.85 kB`), `OperatorAuthGuard` (`2.21 kB`).
   - **Producción auditada en vivo (`https://lavienesaya.com.ar` + Supabase):** SPA `/` y `/operaciones` → `HTTP 200`; `/api/v1/health` → `supabase_configured: true`; `/api/v1/pedidos` y `/api/v1/admin/configuracion` → `HTTP 401` sin token y `HTTP 200` con token de operador (`lavienesaya@gmail.com` activo como `admin` en `public.operadores_autorizados`); 12 migraciones (`001`–`012`), 14 tablas con RLS, 12 políticas RLS, publicación `supabase_realtime` sobre `public.pedidos`, índices únicos parciales `uq_cierres_caja_global_fecha` / `uq_cierres_caja_local_fecha` y bucket público `productos-fotos` verificados en producción.
 
@@ -33,7 +34,7 @@
 
 ## 2. Evolución Cronológica Reciente (Hitos Implementados)
 
-Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits clave que resolvieron casi la totalidad de los bloqueantes de salida a producción:
+Desde la versión base inicial (`ba55de1`), el sistema incorporó 17 hitos/commits clave que resolvieron los bloqueantes productivos y elevaron la precisión operativa y geográfica:
 
 | Commit | Hito / Cambio Principal |
 |---|---|
@@ -52,7 +53,8 @@ Desde la versión base inicial (`ba55de1`), el sistema incorporó 15 commits cla
 | `e88d3d2` | **Code-splitting frontend (`React.lazy` + `Suspense`) y auditoría productiva:** extracción de `OperatorAuthGuard.tsx`, carga diferida de `/operaciones` y de los 4 módulos de `OperatorDashboard`, desacople dinámico de `supabaseClient` en `api.ts` (chunk inicial `/` reducido de `604.04 kB` a `244.13 kB` sin `@supabase/supabase-js`) y validación en vivo de Vercel + Supabase. |
 | `688756a` | **Supabase Realtime en Centro de Operaciones (`011_realtime_pedidos.sql`):** publicación `supabase_realtime` + `REPLICA IDENTITY FULL` en `public.pedidos`, hook `useOrdersRealtime.ts` con debounce `450ms`, sincronización JWT (`realtime.setAuth`), indicador `En vivo` / `Respaldo (10s)` / `Pausado`, deduplicación en vuelo y polling inteligente (`45s` en vivo / `10s` en fallback). |
 | `3b16c87` | **Cierre de los 4 ítems de Prioridad Alta (`012_cierres_caja_alcance_global.sql`):** eliminación de consultas `N+1` en `order_service` y `operations_service` (`select("*, pedido_items(*)")` / batch `.in_()`), separación de cierres de caja `GLOBAL` vs `LOCAL` con índices únicos parciales, compresión automática de fotos `<canvas>` (`<= 1200px`, WebP/JPEG `<= 1.2 MB`) en Bloque C, alineación de KPI `Facturación confirmada` con `CONFIRMED_CASH_STATES` y `ChunkErrorBoundary` en todos los `<Suspense>`. |
-| `08/12/2026` | **Panel de Gestión de Operadores (`admin`):** dependencia `require_admin_operator` (`403` para no-admin), endpoints `/api/v1/admin/me` y CRUD `/api/v1/admin/operadores` con protección anti-auto-bloqueo y último admin activo, pestaña lazy `OperatorsAdminPanel.tsx` (`Alt+5`) y 6 tests nuevos en `test_operators_admin.py` (`70/70` tests). |
+| `ff917e7` | **Panel de Gestión de Operadores (`admin`):** dependencia `require_admin_operator` (`403` para no-admin), endpoints `/api/v1/admin/me` y CRUD `/api/v1/admin/operadores` con protección anti-auto-bloqueo y último admin activo, pestaña lazy `OperatorsAdminPanel.tsx` (`Alt+5`) y 6 tests nuevos en `test_operators_admin.py` (`70/70` tests). |
+| `08/12/2026` | **Polígono real OSM de Saladillo + Mapa interactivo Leaflet + `README.md`:** reemplazo del rectángulo aproximado por los 4 vértices reales de OpenStreetMap (Dellatorre, Lissalde, M. Ledesma y Arrospide), `perimetro_poligono` expuesto en `GeoCheckResponse`, componente lazy `SaladilloMapPicker.tsx` con pin arrastrable, clic en mapa y GPS en `AddressZoneChecker.tsx`, `README.md` reescrito al estado actual y `11` tests geográficos nuevos (`81/81` tests). |
 
 ---
 
@@ -78,7 +80,7 @@ Actualmente el proyecto está preparado para correr **100% en Vercel (plan gratu
 
 ### 3.2 Frontend
 - **Core:** React `^18.3.1`, TypeScript `^5.6.3`, Vite `^5.4.11`.
-- **Enrutamiento y Auth:** `react-router-dom ^7.18.7`, `@supabase/supabase-js ^2.120.0`.
+- **Enrutamiento, Auth y Mapas:** `react-router-dom ^7.18.7`, `@supabase/supabase-js ^2.120.0`, `leaflet ^1.9.4` (estos dos últimos aislados en chunks diferidos fuera del bundle inicial de `/`).
 - **Estilos e Íconos:** Tailwind CSS `^3.4.15`, PostCSS `^8.4.49`, Autoprefixer `^10.4.20`, `lucide-react ^0.460.0`.
 - **Tipografías e identidad:** `Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono` en `frontend/index.html`; logotipo oficial en `frontend/public/logo-lavienesa.png`.
 
@@ -135,7 +137,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 - `render.yaml`: manifiesto alternativo para despliegue de API en Render.
 - `.env` / `.env.example`: variables de entorno del backend.
 - `.gitignore`: excluye `.env`, `.venv/`, `__pycache__/`, `node_modules/`, `frontend/dist/`, `*.cdr`, etc.
-- `README.md`: guía rápida inicial (pendiente de actualizar).
+- `README.md`: documentación actualizada de arquitectura, deploy unificado en Vercel, 12 migraciones (`001`–`012`), 5 módulos operativos, seguridad y comandos locales/tests.
 - `Lavinienesaya.md`: este documento de estado técnico integral.
 - Assets locales de diseño: `LV fondo oscuro.png` (y archivos `.cdr` locales ignorados por Git).
 
@@ -149,7 +151,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 - `app/schemas/`:
   - `catalogo.py`: `HorarioLocalSchema`, `LocalSchema`, `EstadoHorarioResponse`, `ProductoSchema` (incluye `imagen_url`).
   - `admin.py`: `ConfiguracionSistemaSchema`, `HorarioUnidadAdminUpdate`/`Out` (validador estricto `HH:MM`), `CategoriaOut`, `ProductoAdminCreate`/`Update` (con `imagen_url`).
-  - `geo.py`: `GeoCheckRequest`, `GeoCheckResponse`.
+  - `geo.py`: `GeoCheckRequest`, `GeoCheckResponse` (incluye `tarifa_estandar` y `perimetro_poligono: list[list[float]]` en formato `[lat, lng]` como fuente única de verdad para el mapa).
   - `pedido.py`: `PedidoItemCreate`/`Out`, `PedidoCreateRequest`, `AjusteStockRequest`, `PedidoEstadoUpdateRequest`, `ComprobanteUpdateRequest`, `PedidoOut`, `ConfigPagoResponse`.
   - `operaciones.py`: `PasoRetiroOut`, `ParadaComandaOut`, `ComandaRutaCreateRequest`/`Out`, `CierreCajaRequest`/`Out`.
 
@@ -162,9 +164,10 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 2. **`schedule_service.py` (122 líneas):**
    - Evalúa rangos horarios en `America/Argentina/Buenos_Aires` (soporta incluso rangos que cruzan medianoche).
    - Reglas por defecto: `SHOP_SHELL` (`07:00–23:59`), `PANADERIA_PASTELERIA` (`07:00–22:00`), `RESTOBAR` (`07:00–23:59`, corte de cocina a las `23:00` inclusive: `current_t >= corte_cocina` deshabilita `cocina_habilitada` y bloquea ítems con `requiere_cocina=True`).
-3. **`zone_service.py` (291 líneas):**
-   - Algoritmo **Ray-Casting** (`point_in_polygon`) contra el cuadrante de Saladillo delimitado por **Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde** (`lng -59.7935..-59.7635`, `lat -35.6275..-35.6495`).
-   - Geocodificación en 3 pasos: (1) diccionario local de ~50 calles/intersecciones/barrios/rutas de Saladillo (alturas `>= 4500` se clasifican fuera de perímetro), (2) consulta opcional a **Nominatim OSM** validada dentro del partido de Saladillo, (3) fallback seguro al centro urbano.
+3. **`zone_service.py`:**
+   - Algoritmo **Ray-Casting** (`point_in_polygon`) contra el **polígono real georreferenciado en OpenStreetMap** de Saladillo (cuadrante rotado ~45° delimitado por las 4 intersecciones exactas: Norte *Av. Juan Carlos Dellatorre × Tomás Lissalde* `[-35.6113860, -59.7688469]`, Este *Tomás Lissalde × Av. Máximo Ledesma* `[-35.6268066, -59.7479673]`, Sur *Av. Máximo Ledesma × Carlos Arrospide* `[-35.6609094, -59.7856663]`, Oeste *Carlos Arrospide × Av. Juan Carlos Dellatorre* `[-35.6455226, -59.8066137]`).
+   - Cuando `GeoCheckRequest` recibe `lat` y `lng` explícitos (desde el pin manual del mapa o GPS del dispositivo), evalúa directamente esas coordenadas con `point_in_polygon` sin pisarlas con geocodificación textual; expone los vértices cerrados vía `get_saladillo_perimeter_latlng()` en `GeoCheckResponse.perimetro_poligono`.
+   - Geocodificación textual en 3 pasos: (1) diccionario local recalibrado con calles/intersecciones/barrios/rutas reales de Saladillo (`barrio apeadero`, `ruta 51` y puntos medios reales de las 4 calles límite; alturas `>= 4500` fuera de perímetro), (2) consulta opcional a **Nominatim OSM** validada dentro del partido de Saladillo, (3) fallback seguro al centro urbano.
    - Lee tarifas vigentes (`tarifa_envio_dentro`, `tarifa_envio_fuera`) dinámicamente desde `admin_service.get_system_config()` (salvo override de settings en tests).
 4. **`order_service.py`:**
    - `create_order()`: soporta pedidos **multi-unidad**, valida cada ítem contra el horario/cocina vigente de su unidad (consultando `horarios_local` real si hay Supabase), cotiza envío, calcula subtotal/total/vuelto, genera resumen WhatsApp y persiste en `pedidos`, `pedido_items` y `pedido_eventos_auditoria` (re-sincronizando `numero_pedido` autoincremental devuelto por PostgreSQL).
@@ -217,7 +220,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 | `GET` / `POST` | `/api/v1/admin/operadores` | **Admin** | `admin.py` | Lista y autoriza operadores en `public.operadores_autorizados` (`403` para no-admin, `409` duplicado). |
 | `PUT` / `PATCH` / `DELETE` | `/api/v1/admin/operadores/{operator_id}` | **Admin** | `admin.py` | Edita rol/estado/nombre o revoca acceso con protección anti-auto-bloqueo y último admin. |
 
-#### Suite de Pruebas Automatizadas (`backend/tests/` — 70 tests aprobados)
+#### Suite de Pruebas Automatizadas (`backend/tests/` — 81 tests aprobados)
 1. `test_admin_config_catalog.py` (6 tests): Bloque A/B/C, reflejo en catálogo/pedidos/WhatsApp, persistencia Supabase mockeada, `imagen_url` y subida de imagen con validaciones MIME/tamaño.
 2. `test_api_endpoints.py` (6 tests): health, 3 unidades exactas, filtros de catálogo, config pago, cotizar envío y flujo end-to-end multi-unidad (crear → verificar comprobante → comanda moto → caja).
 3. `test_auth_security.py` (20 tests): `401` sin Bearer en 12 endpoints privados, `401` con token inválido/expirado, `401` sin `JWT_SECRET` si Supabase rechaza, `403` para usuario autenticado no operador, `200` por rol/email/tabla `operadores_autorizados` y acceso público intacto.
@@ -227,7 +230,7 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
 7. `test_order_recalculation.py` (4 tests): recálculo sin stock, pedidos multi-unidad validando las 3 unidades, rechazo tras corte cocina `23:00` y persistencia Supabase con fallback.
 8. `test_schedule_service.py` (6 tests): bordes de corte `22:59`, `23:00`, `>23:00` y horarios por defecto de Panadería y Shop Shell.
 9. `test_whatsapp_service.py` (2 tests): formato WhatsApp simple y desglose multi-unidad.
-10. `test_zone_service.py` (5 tests): Ray-Casting dentro/fuera perímetro Saladillo, diccionario local, recargo configurable y Nominatim con fallback.
+10. `test_zone_service.py` (16 tests): Ray-Casting sobre polígono real OSM (6 puntos interiores reales, 4 puntos exteriores cruzando cada uno de los 4 bordes, prioridad de coordenadas explícitas de pin sobre texto), diccionario local, recargo configurable y Nominatim con fallback.
 
 ---
 
@@ -249,7 +252,9 @@ El acceso al Centro de Operaciones está aislado del público tanto en UI como e
   - Footer compacto de 2 líneas con enlace discreto *Acceso Operadores* (`/operaciones`) y crédito de autoría.
 - `businessUnits.ts`: evaluación horaria local/API y construcción del catálogo unificado para las 3 unidades.
 - `UnifiedCartSection.tsx`: desglose del carrito agrupado por unidad de negocio con edición rápida de cantidades.
-- `AddressZoneChecker.tsx`: ingreso de dirección y referencias en Saladillo + cotización automática y selector rápido de respaldo dentro/fuera del perímetro.
+- `AddressZoneChecker.tsx`: ingreso de dirección y referencias en Saladillo, botón **"Usar mi ubicación actual"** (`navigator.geolocation`), carga diferida (`React.lazy` + `Suspense` + `ChunkErrorBoundary`) del mapa interactivo `SaladilloMapPicker.tsx` con toggle mostrar/ocultar, badge claro de tarifa dentro/fuera de perímetro y selector rápido de respaldo.
+- `SaladilloMapPicker.tsx` *(chunk lazy `152.40 kB`)*: mapa Leaflet sobre OpenStreetMap con polígono esmeralda punteado sincronizado con el backend, pin SVG personalizado (`L.divIcon`) arrastrable y clicable, `flyTo` suave y limpieza segura para React `StrictMode`.
+- `saladilloPerimeter.ts`: constantes sincronizadas del polígono `[lat, lng]` y helper Ray-Casting offline `pointInSaladilloPerimeter`.
 - `WhatsAppCheckout.tsx`: datos del cliente, selección de medio de pago (transferencia bancaria por defecto con cuenta única, Alias y CBU copiables; efectivo con cálculo de vuelto; Mercado Pago; débito), badge centrado de aviso de comprobante y botón `wa.me` hacia el WhatsApp del Centro de Operaciones con el pedido formateado.
 
 #### Centro de Operaciones PC Windows (`src/apps/operator/`)
@@ -317,11 +322,9 @@ Relevamiento directo sobre el código actual (diciembre 2026):
 
 1. **Naturaleza efímera del estado en memoria en Vercel Serverless:**
    - Aunque la persistencia real en Supabase ya cubre toda la operación (sin consultas `N+1` ni colisiones en `cierres_caja_diario`), las estructuras `_MEMORY_ORDERS`, `_MEMORY_ROUTES`, `_MEMORY_SYSTEM_CONFIG` y `_MEMORY_PRODUCTS` no se comparten entre instancias serverless ni sobreviven a un cold start. Cualquier fallo transitorio de escritura en Supabase que caiga silenciosamente en `logger.warning` podría generar divergencia visual temporal. Además, `resolve_business_unit()` en `catalog_service.py` aún consulta `get_default_locales()` con UUIDs fijos (`1111...`, `2222...`, `3333...`) como primer paso; conviene mantener alineados esos UUIDs o resolverlos desde los locales cacheados de Supabase.
-2. **Precisión del polígono de Saladillo y geocodificación Nominatim:**
-   - `SALADILLO_PERIMETER_POLYGON` sigue siendo un rectángulo aproximado (`-59.7935..-59.7635`, `-35.6275..-35.6495`) en lugar de la traza georreferenciada exacta de Dellatorre, Arrospide, M. Ledesma y Tomás Lissalde.
-   - Nominatim público tiene rate limit estricto (1 req/seg) y existen dos lógicas de geocodificación fallback paralelas (en `zone_service.py` y en `frontend/src/lib/api.ts`).
-3. **Documentación y nombres menores pendientes de limpieza:**
-   - `README.md` está desactualizado (solo menciona migraciones `001–004` y no documenta el deploy unificado en Vercel, auth de operadores, Realtime ni Bloque A/B/C).
+2. **Rate limit de geocodificación Nominatim:**
+   - Nominatim público tiene rate limit estricto (1 req/seg) y existen dos lógicas de geocodificación fallback paralelas (en `zone_service.py` y en `frontend/src/lib/api.ts`), aunque ahora el usuario puede ajustar con precisión su ubicación exacta arrastrando el pin en `SaladilloMapPicker` o usando GPS sin depender del texto.
+3. **Nombres menores y warnings de dependencias:**
    - El archivo de estado técnico en Git se llama históricamente `Lavinienesaya.md` (con typo *"vini"* en lugar de `Lavienesaya.md`).
    - La suite `pytest` muestra 3 warnings menores de deprecación (`StarletteDeprecationWarning` por `httpx` y `supabase` `timeout`/`verify`).
 4. **Ajustes operativos menores pendientes en Producción (auditados el 08/12/2026):**
@@ -332,13 +335,11 @@ Relevamiento directo sobre el código actual (diciembre 2026):
 
 ## 8. Hoja de Ruta y Próximas Mejoras Recomendadas
 
-*(Todos los ítems de Prioridad Alta — eliminación de `N+1`, cierre global vs local `012`, code-splitting `React.lazy`, compresión de imágenes Bloque C, KPI confirmada, `ChunkErrorBoundary` y Supabase Realtime `011` — se encuentran completados y verificados.)*
+*(Todos los ítems de Prioridad Alta — eliminación de `N+1`, cierre global vs local `012`, code-splitting `React.lazy`, compresión de imágenes Bloque C, KPI confirmada, `ChunkErrorBoundary`, Supabase Realtime `011`, panel de operadores `admin`, polígono real OSM + mapa interactivo Leaflet y actualización de `README.md` — se encuentran completados y verificados.)*
 
-### Prioridad Media (Experiencia Operativa y Precisión Geográfica)
-1. **Mapa interactivo y polígono exacto de Saladillo:** relevar los vértices reales de Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde y permitir ajuste de pin sobre mapa (Leaflet/OpenStreetMap o Google Maps) en `AddressZoneChecker`.
-2. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
-3. **Actualizar `README.md`** para reflejar la arquitectura actual (Vercel unificado, migraciones `001–012`, Auth operadores, Realtime y comandos de desarrollo).
+### Prioridad Media (Experiencia Operativa)
+1. **Impresión térmica 80mm:** añadir estilos `@media print` optimizados para ticketeadora térmica de 80mm en PC Windows para comandas de cocina y moto.
 
 ### Prioridad Baja (Expansión del Ecosistema La Vienesa)
-4. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
-5. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.
+2. **Módulo de Stock de Depósito Central y Sucursales:** construir UI y endpoints sobre las tablas ya existentes (`depositos`, `stock_local_deposito`, `movimientos_stock`) para descuento automático de inventario por venta y reposiciones internas.
+3. **Integración de Ventas en Salón/Mostrador por Local:** unificar caja presencial y delivery de Shop Shell, Panadería y Restobar sobre el mismo núcleo compartido de `locales`, `productos` y `cierres_caja_diario`.

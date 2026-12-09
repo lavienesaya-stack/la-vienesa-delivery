@@ -14,6 +14,7 @@ class GeoCheckResponse(BaseModel):
     zona_codigo: str
     zona_nombre: str
     costo_envio: float = Field(ge=0)
+    tarifa_estandar: float = Field(default=1500.0, ge=0)
     recargo_fuera_perimetro: float = Field(default=0.0, ge=0)
     tiempo_estimado_min: int = Field(ge=1)
     detalle_perimetro: str
@@ -21,3 +22,4 @@ class GeoCheckResponse(BaseModel):
     lng: float = -59.7788
     direccion_resuelta: str = ""
     fuente_geocodificacion: str = "coordenadas_manuales"
+    perimetro_poligono: list[list[float]] = Field(default_factory=list)

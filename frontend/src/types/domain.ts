@@ -177,6 +177,7 @@ export interface GeoCheckResponse {
   tarifa_estandar?: number;
   recargo_fuera_perimetro?: number;
   fuente_geocodificacion?: string;
+  perimetro_poligono?: Array<[number, number]>;
 }
 
 export interface ConfigPago {

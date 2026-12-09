@@ -11,15 +11,25 @@ from app.services.admin_service import get_system_config
 _INITIAL_FEE_INSIDE = settings.DEFAULT_DELIVERY_FEE_INSIDE
 _INITIAL_SURCHARGE_OUTSIDE = settings.DELIVERY_SURCHARGE_OUTSIDE
 
-# Polígono urbano de Saladillo delimitado por:
-# Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde
-# Formato de vértices: (lng, lat)
+# Polígono urbano real de Saladillo (Buenos Aires) georreferenciado en OpenStreetMap,
+# delimitado por las 4 arterias oficiales del trazado damero (~45°):
+#   - Av. Juan Carlos Dellatorre (borde Noroeste)
+#   - Tomás Lissalde (borde Noreste)
+#   - Av. Máximo Ledesma / Camino 093-01 (borde Sureste)
+#   - Carlos Arrospide (borde Suroeste)
+# Formato de vértices para Ray-Casting: (lng, lat) en sentido horario cerrado.
 SALADILLO_PERIMETER_POLYGON: list[tuple[float, float]] = [
-    (-59.7935, -35.6275),  # Noroeste (cruce aprox. Dellatorre / Tomás Lissalde)
-    (-59.7635, -35.6275),  # Noreste (cruce aprox. Tomás Lissalde / Carlos Arrospide)
-    (-59.7635, -35.6495),  # Sureste (cruce aprox. Carlos Arrospide / M. Ledesma)
-    (-59.7935, -35.6495),  # Suroeste (cruce aprox. M. Ledesma / Juan Carlos Dellatorre)
+    (-59.7688469, -35.6113860),  # Vértice Norte: Av. Juan Carlos Dellatorre x Tomás Lissalde
+    (-59.7479673, -35.6268066),  # Vértice Este:  Tomás Lissalde x Av. Máximo Ledesma (Camino 093-01)
+    (-59.7856663, -35.6609094),  # Vértice Sur:   Av. Máximo Ledesma x Carlos Arrospide
+    (-59.8066137, -35.6455226),  # Vértice Oeste: Carlos Arrospide x Av. Juan Carlos Dellatorre
 ]
+
+
+def get_saladillo_perimeter_latlng() -> list[list[float]]:
+    """Retorna los vértices del perímetro en formato [lat, lng] para renderizar en Leaflet."""
+    return [[lat, lng] for lng, lat in SALADILLO_PERIMETER_POLYGON]
+
 
 SALADILLO_CENTER = (-35.6375, -59.7788)
 
@@ -47,8 +57,8 @@ SALADILLO_ADDRESS_DICTIONARY: dict[str, tuple[float, float, str, bool]] = {
     "quintas": (-35.6600, -59.8100, "Zona Quintas, Saladillo", False),
     "barrio la loma": (-35.6560, -59.7980, "Barrio La Loma, Saladillo", False),
     "la loma": (-35.6560, -59.7980, "Barrio La Loma, Saladillo", False),
-    "barrio apeadero": (-35.6220, -59.7780, "Barrio Apeadero, Saladillo", False),
-    "apeadero": (-35.6220, -59.7780, "Barrio Apeadero, Saladillo", False),
+    "barrio apeadero": (-35.6120, -59.7850, "Barrio Apeadero, Saladillo", False),
+    "apeadero": (-35.6120, -59.7850, "Barrio Apeadero, Saladillo", False),
     "parque industrial": (-35.6580, -59.8050, "Parque Industrial, Saladillo", False),
     "sociedad rural": (-35.6540, -59.7970, "Sociedad Rural de Saladillo", False),
     "aeroclub": (-35.6620, -59.8120, "Aeroclub Saladillo", False),
@@ -56,21 +66,21 @@ SALADILLO_ADDRESS_DICTIONARY: dict[str, tuple[float, float, str, bool]] = {
     "ruta nacional 205": (-35.6550, -59.8020, "Ruta Nacional 205, Saladillo", False),
     "ruta 205": (-35.6550, -59.8020, "Ruta Nacional 205, Saladillo", False),
     "rn 205": (-35.6550, -59.8020, "Ruta Nacional 205, Saladillo", False),
-    "ruta 51": (-35.6200, -59.7580, "Ruta Provincial 51, Saladillo", False),
+    "ruta 51": (-35.6100, -59.7450, "Ruta Provincial 51, Saladillo", False),
     "cazon": (-35.6650, -59.8150, "Cazón / Zona Rural, Saladillo", False),
     "del carril": (-35.6650, -59.8150, "Del Carril / Zona Rural, Saladillo", False),
     "polvaredas": (-35.6650, -59.8150, "Polvaredas / Zona Rural, Saladillo", False),
     "alvarez de toledo": (-35.6650, -59.8150, "Álvarez de Toledo / Zona Rural, Saladillo", False),
     "fuera del perimetro": (-35.6600, -59.8100, "Fuera del Perímetro Urbano, Saladillo", False),
-    # --- Calles límite del perímetro ---
-    "juan carlos dellatorre": (-35.6380, -59.7935, "Juan Carlos Dellatorre, Saladillo", True),
-    "dellatorre": (-35.6380, -59.7935, "Juan Carlos Dellatorre, Saladillo", True),
-    "carlos arrospide": (-35.6380, -59.7635, "Carlos Arrospide, Saladillo", True),
-    "arrospide": (-35.6380, -59.7635, "Carlos Arrospide, Saladillo", True),
-    "m ledesma": (-35.6495, -59.7785, "M. Ledesma, Saladillo", True),
-    "ledesma": (-35.6495, -59.7785, "M. Ledesma, Saladillo", True),
-    "tomas lissalde": (-35.6275, -59.7785, "Tomás Lissalde, Saladillo", True),
-    "lissalde": (-35.6275, -59.7785, "Tomás Lissalde, Saladillo", True),
+    # --- Calles límite del perímetro (puntos medios reales sobre la traza OSM) ---
+    "juan carlos dellatorre": (-35.6285, -59.7877, "Av. Juan Carlos Dellatorre, Saladillo", True),
+    "dellatorre": (-35.6285, -59.7877, "Av. Juan Carlos Dellatorre, Saladillo", True),
+    "carlos arrospide": (-35.6532, -59.7961, "Carlos Arrospide, Saladillo", True),
+    "arrospide": (-35.6532, -59.7961, "Carlos Arrospide, Saladillo", True),
+    "m ledesma": (-35.6439, -59.7668, "Av. Máximo Ledesma, Saladillo", True),
+    "ledesma": (-35.6439, -59.7668, "Av. Máximo Ledesma, Saladillo", True),
+    "tomas lissalde": (-35.6191, -59.7584, "Tomás Lissalde, Saladillo", True),
+    "lissalde": (-35.6191, -59.7584, "Tomás Lissalde, Saladillo", True),
     # --- Calles urbanas principales ---
     "san martin": (-35.6375, -59.7788, "Av. San Martín, Saladillo", True),
     "rivadavia": (-35.6379, -59.7789, "Av. Rivadavia, Saladillo", True),
@@ -257,12 +267,14 @@ def evaluate_delivery_zone(
         surcharge_outside = round(max(0.0, fee_outside - fee_inside), 2)
 
     inside = point_in_polygon(lat=resolved_lat, lng=resolved_lng)
+    perimeter_latlng = get_saladillo_perimeter_latlng()
     if inside:
         return GeoCheckResponse(
             es_dentro_perimetro=True,
             zona_codigo="PERIMETRO_SALADILLO",
             zona_nombre="Dentro del Perímetro Urbano (Saladillo)",
             costo_envio=fee_inside,
+            tarifa_estandar=fee_inside,
             recargo_fuera_perimetro=0.0,
             tiempo_estimado_min=30,
             detalle_perimetro=(
@@ -272,6 +284,7 @@ def evaluate_delivery_zone(
             lng=resolved_lng,
             direccion_resuelta=resolved_addr,
             fuente_geocodificacion=fuente,
+            perimetro_poligono=perimeter_latlng,
         )
 
     return GeoCheckResponse(
@@ -279,6 +292,7 @@ def evaluate_delivery_zone(
         zona_codigo="FUERA_PERIMETRO",
         zona_nombre="Fuera del Perímetro Urbano (Saladillo)",
         costo_envio=fee_outside,
+        tarifa_estandar=fee_inside,
         recargo_fuera_perimetro=surcharge_outside,
         tiempo_estimado_min=45,
         detalle_perimetro=(
@@ -288,4 +302,5 @@ def evaluate_delivery_zone(
         lng=resolved_lng,
         direccion_resuelta=resolved_addr,
         fuente_geocodificacion=fuente,
+        perimetro_poligono=perimeter_latlng,
     )

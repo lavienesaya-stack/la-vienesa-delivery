@@ -29,6 +29,10 @@ import type {
 } from "../../types/domain";
 import { AddressZoneChecker } from "./AddressZoneChecker";
 import {
+  pointInSaladilloPerimeter,
+  SALADILLO_PERIMETER_LATLNG,
+} from "./saladilloPerimeter";
+import {
   buildUnifiedCatalogUnits,
   getArgentinaTimeHHMM,
 } from "./businessUnits";
@@ -288,6 +292,51 @@ export function CustomerApp() {
       setErrorMsg(
         err instanceof Error ? err.message : "Error al geocodificar y cotizar envío"
       );
+    } finally {
+      setGeoLoading(false);
+    }
+  };
+
+  const handleSelectMapCoords = async (
+    nextLat: number,
+    nextLng: number,
+    sourceLabel?: string
+  ) => {
+    setLat(nextLat);
+    setLng(nextLng);
+    setGeoLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.cotizarEnvio({
+        lat: nextLat,
+        lng: nextLng,
+        direccion,
+      });
+      setGeoResult({
+        ...res,
+        fuente_geocodificacion: sourceLabel || res.fuente_geocodificacion,
+      });
+    } catch {
+      const inside = pointInSaladilloPerimeter(nextLat, nextLng);
+      const baseFee = geoResult?.tarifa_estandar ?? 1500;
+      const surcharge = geoResult?.recargo_fuera_perimetro ?? 1000;
+      setGeoResult({
+        es_dentro_perimetro: inside,
+        zona_codigo: inside ? "PERIMETRO_SALADILLO" : "FUERA_PERIMETRO",
+        zona_nombre: inside
+          ? "Dentro del Perímetro Urbano (Saladillo)"
+          : "Fuera del Perímetro Urbano (Saladillo)",
+        costo_envio: inside ? baseFee : baseFee + surcharge,
+        tiempo_estimado_min: inside ? 30 : 45,
+        detalle_perimetro:
+          "Perímetro: Juan Carlos Dellatorre, Carlos Arrospide, M. Ledesma y Tomás Lissalde.",
+        lat: nextLat,
+        lng: nextLng,
+        tarifa_estandar: baseFee,
+        recargo_fuera_perimetro: inside ? 0 : surcharge,
+        fuente_geocodificacion: sourceLabel || "Pin ajustado en mapa (respaldo offline)",
+        perimetro_poligono: SALADILLO_PERIMETER_LATLNG,
+      });
     } finally {
       setGeoLoading(false);
     }
@@ -720,6 +769,7 @@ export function CustomerApp() {
             onDireccionChange={setDireccion}
             onReferenciasChange={setReferencias}
             onQuoteByAddress={handleQuoteByAddress}
+            onSelectCoords={handleSelectMapCoords}
             onSelectQuickPerimeter={handleSelectQuickPerimeter}
           />
 
